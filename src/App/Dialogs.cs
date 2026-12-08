@@ -205,7 +205,7 @@ sealed class NewInstanceDialog : DialogBase
     readonly CheckBox settings, mods, saves;
     readonly GameFolderChooser game;
     readonly List<Instance> sources;
-    public Instance? Created { get; private set; }
+    public Instance? CreatedInstance { get; private set; }
 
     public NewInstanceDialog(InstanceStore store, Instance? preselectSource) : base("New instance")
     {
@@ -256,7 +256,7 @@ sealed class NewInstanceDialog : DialogBase
         try
         {
             UseWaitCursor = true;
-            Created = store.Create(new CreateOptions
+            CreatedInstance = store.Create(new CreateOptions
             {
                 Name = name.Text.Trim(),
                 Source = source.SelectedIndex > 0 ? sources[source.SelectedIndex - 1] : null,

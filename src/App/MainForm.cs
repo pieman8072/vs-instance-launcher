@@ -422,10 +422,10 @@ sealed class MainForm : Form
     void NewInstance()
     {
         using var d = new NewInstanceDialog(store, current);
-        if (d.ShowDialog(this) == DialogResult.OK && d.Created != null)
+        if (d.ShowDialog(this) == DialogResult.OK && d.CreatedInstance != null)
         {
-            ReloadInstances(d.Created.Name);
-            SetStatus($"Created {d.Created.Name}");
+            ReloadInstances(d.CreatedInstance.Name);
+            SetStatus($"Created {d.CreatedInstance.Name}");
         }
     }
 
