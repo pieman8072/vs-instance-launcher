@@ -1,0 +1,104 @@
+name: build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a GitHub release for the version in the csproj"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Check versions (csproj = top CHANGELOG section)
+        id: ver
+        run: |
+          mkdir -p results
+          VER=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/App/VSInstanceLauncher.csproj | head -1)
+          TOP=$(grep -E '^## \[[0-9]' CHANGELOG.md | head -1 | sed -E 's/^## \[([^]]+)\].*/\1/')
+          echo "csproj=$VER changelog=$TOP" | tee results/versions.txt
+          if [ "$VER" != "$TOP" ]; then echo "::error::csproj version $VER doesn't match the top CHANGELOG section $TOP"; exit 1; fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Core tests
+        run: |
+          set -o pipefail
+          dotnet run --project tests/CoreTests -c Release 2>&1 | tee results/coretests.txt
+
+      - name: Build launcher
+        run: |
+          set -o pipefail
+          dotnet publish src/App/VSInstanceLauncher.csproj -c Release -o out 2>&1 | tee results/build.txt
+          ls -la out
+
+      - name: Self-test the real exe (main window, dialogs, mod toggles, launch)
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $out = Join-Path $PWD "results/selftest.txt"
+          $p = Start-Process -FilePath "out/VSInstanceLauncher.exe" -ArgumentList @("--selftest", "`"$out`"") -Wait -PassThru
+          Get-Content $out
+          if (-not (Select-String -Path $out -Pattern '^DONE$' -Quiet)) { Write-Error "self-test didn't finish"; exit 1 }
+          if (Select-String -Path $out -Pattern '^FAIL' -Quiet) { Write-Error "self-test failed"; exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Error "self-test exit code $($p.ExitCode)"; exit 1 }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force pkg | Out-Null
+          Copy-Item out/VSInstanceLauncher.exe, README.md, CHANGELOG.md pkg/
+          Compress-Archive -Path pkg/* -DestinationPath "VSInstanceLauncher_$v.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VSInstanceLauncher_${{ steps.ver.outputs.version }}
+          path: VSInstanceLauncher_${{ steps.ver.outputs.version }}.zip
+
+      - name: Publish GitHub release
+        if: (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {if (f) exit} f' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "::error::No CHANGELOG section for $V"; exit 1; fi
+          ZIP="VSInstanceLauncher_$V.zip"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            gh release upload "v$V" "$ZIP" --clobber
+            gh release edit "v$V" --notes-file notes.md --title "VS Instance Launcher $V" --latest
+          else
+            gh release create "v$V" "$ZIP" --title "VS Instance Launcher $V" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          fi
+
+      - name: Push results to ci-results branch
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          BR="ci-results-${GITHUB_REF_NAME//\//-}"
+          cp -r results /tmp/ci-results 2>/dev/null || mkdir -p /tmp/ci-results
+          echo "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /tmp/ci-results/run.txt
+          echo "sha: $GITHUB_SHA" >> /tmp/ci-results/run.txt
+          cd /tmp/ci-results
+          git init -q -b "$BR"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "CI results for $GITHUB_SHA"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" "$BR:$BR"

@@ -1,0 +1,131 @@
+using System.Diagnostics;
+using Microsoft.VisualBasic.FileIO;
+using VSLauncher.Core;
+
+namespace VSInstanceLauncher;
+
+/// <summary>Message boxes and small shell helpers. Quiet mode (self-test) logs instead of showing dialogs.</summary>
+static class Ui
+{
+    public static bool Quiet;
+    public static readonly List<string> QuietLog = [];
+    public const string Title = "Vintage Story Instance Launcher";
+
+    public static void Info(IWin32Window? owner, string text)
+    {
+        if (Quiet) { QuietLog.Add("INFO " + text); return; }
+        MessageBox.Show(owner, text, Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    public static void Error(IWin32Window? owner, string text)
+    {
+        if (Quiet) { QuietLog.Add("ERROR " + text); return; }
+        MessageBox.Show(owner, text, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    public static bool Confirm(IWin32Window? owner, string text, bool defaultAnswerWhenQuiet = false)
+    {
+        if (Quiet) { QuietLog.Add("CONFIRM " + text); return defaultAnswerWhenQuiet; }
+        return MessageBox.Show(owner, text, Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+    }
+
+    public static void OpenFolder(IWin32Window? owner, string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            if (Quiet) return;
+            Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false });
+        }
+        catch (Exception ex) { Error(owner, "Couldn't open the folder: " + ex.Message); }
+    }
+
+    public static void OpenUrl(string url)
+    {
+        if (Quiet) return;
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch (Exception) { }
+    }
+
+    public static void RecycleDirectory(string path) =>
+        FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
+
+    public static void RecycleFile(string path) =>
+        FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
+
+    public static void Recycle(string path)
+    {
+        if (Directory.Exists(path)) RecycleDirectory(path);
+        else if (File.Exists(path)) RecycleFile(path);
+    }
+
+    /// <summary>Launch with the checks a player wants: game found, game updated warning.</summary>
+    public static bool TryLaunch(IWin32Window? owner, InstanceStore store, Instance inst)
+    {
+        var change = store.GameVersionChange(inst);
+        if (change != null)
+        {
+            var older = GameVersion.Compare(change.Value.New, change.Value.Old) < 0;
+            var msg = $"\"{inst.Name}\" was last played on Vintage Story {change.Value.Old}, but its game folder now has {change.Value.New}.\n\n" +
+                      (older ? "That's an older version. Worlds saved in a newer version may not open.\n\n"
+                             : "Some mods may not work on the new version yet, and worlds opened in it can't go back to the old version.\n\n") +
+                      "Tip: \"Keep game version\" lets an instance stay on one version while you update the main game.\n\nStart it anyway?";
+            if (!Confirm(owner, msg, defaultAnswerWhenQuiet: true)) return false;
+        }
+        try
+        {
+            store.Launch(inst);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Error(owner, "Couldn't start the game:\n\n" + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>Make "Vintage Story - name.lnk" on the desktop that starts this instance directly.</summary>
+    public static string CreateShortcut(InstanceStore store, Instance inst)
+    {
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var lnk = Path.Combine(desktop, InstanceStore.SafeFolderName("Vintage Story - " + inst.Name) + ".lnk");
+        var exe = Environment.ProcessPath ?? Application.ExecutablePath;
+        var shellType = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("Windows Script Host isn't available.");
+        dynamic shell = Activator.CreateInstance(shellType)!;
+        try
+        {
+            dynamic sc = shell.CreateShortcut(lnk);
+            sc.TargetPath = exe;
+            sc.Arguments = "--launch \"" + inst.Name + "\"";
+            sc.WorkingDirectory = Path.GetDirectoryName(exe);
+            sc.Description = "Start Vintage Story with the " + inst.Name + " instance";
+            var gameExe = GameInstall.ExePath(inst.EffectiveGamePath(store.Config));
+            sc.IconLocation = (File.Exists(gameExe) ? gameExe : exe) + ",0";
+            sc.Save();
+            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(sc);
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell);
+        }
+        return lnk;
+    }
+
+    public static string Ago(DateTime? t)
+    {
+        if (t == null) return "never";
+        var d = DateTime.Now - t.Value;
+        if (d.TotalMinutes < 1) return "just now";
+        if (d.TotalHours < 1) return $"{(int)d.TotalMinutes} min ago";
+        if (d.TotalDays < 1) return $"{(int)d.TotalHours} h ago";
+        if (d.TotalDays < 30) return $"{(int)d.TotalDays} days ago";
+        return t.Value.ToString("d MMM yyyy");
+    }
+
+    public static Button MakeButton(string text, EventHandler onClick, int width = 0)
+    {
+        var b = new Button { Text = text, AutoSize = width == 0, Height = 30, Margin = new Padding(3), Padding = new Padding(6, 0, 6, 0) };
+        if (width > 0) b.Width = width;
+        b.Click += onClick;
+        return b;
+    }
+}
