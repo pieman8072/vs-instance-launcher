@@ -1,0 +1,6 @@
+  Determining projects to restore...
+  Restored D:\a\vs-instance-launcher\vs-instance-launcher\src\App\VSInstanceLauncher.csproj (in 11.64 sec).
+  1 of 2 projects are up-to-date for restore.
+  VSLauncher.Core -> D:\a\vs-instance-launcher\vs-instance-launcher\src\Core\bin\Release\net10.0\VSLauncher.Core.dll
+  VSInstanceLauncher -> D:\a\vs-instance-launcher\vs-instance-launcher\src\App\bin\Release\net10.0-windows\win-x64\VSInstanceLauncher.dll
+  VSInstanceLauncher -> D:\a\vs-instance-launcher\vs-instance-launcher\out\

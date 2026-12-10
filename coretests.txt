@@ -1,0 +1,67 @@
+PASS scan finds 3 mods
+PASS zip modinfo read with odd casing/comments/trailing comma
+PASS game dependency read
+PASS authors joined
+PASS mod deps exclude game/survival
+PASS missing dependency found
+PASS folder mod id derived from name like the game does
+PASS broken zip reported, not thrown
+PASS list starts with the normal game
+PASS instance data folder created
+PASS mods copied
+PASS mod config copied
+PASS saves not copied when unticked
+PASS modPaths now point at the instance, not VintagestoryData
+PASS login kept
+PASS disabled list kept
+PASS normal game's settings untouched
+PASS other settings preserved on rewrite
+PASS enable/disable saved as modid@version
+PASS duplicate name refused (case-insensitive)
+PASS reserved name refused
+PASS empty name refused
+PASS unsafe characters replaced
+PASS empty instance: Mods folder, no settings
+PASS saves copied when ticked
+PASS clone copies saves and mods
+PASS clone's modPaths point at the clone
+PASS clone skips logs
+PASS rename moves folder
+PASS find by name
+PASS case-only rename works
+PASS starts the game exe from its folder
+PASS passes --dataPath
+PASS normal game gets no --dataPath
+PASS extra args split with quotes
+PASS copying settings from an instance re-points modPaths
+PASS user's own extra mod folder left alone
+PASS game version read from VintagestoryAPI.dll (1.0.0)
+PASS no warning when the version is unchanged
+PASS warning when the game was updated
+PASS game copy made and instance points at it
+PASS copy has assets, not the uninstaller
+PASS kept game path saved
+PASS kept games listed
+PASS _games folder isn't listed as an instance
+PASS keeping again reuses the copy
+PASS instance starts the kept copy
+PASS save scanned
+PASS world name read across a long overflow chain
+PASS world name with non-English characters, multi-level table list
+PASS world name from a small save
+PASS save without a name gives null
+PASS save without gamedata gives null
+PASS non-database file gives null, no exception
+PASS missing file gives null
+PASS scan shows the in-game name, file name kept separately
+PASS unreadable save falls back to its file name
+PASS table lookup through interior pages
+PASS 1.22.7 > 1.22.0
+PASS pre-release suffix ignored
+PASS missing parts are zero
+PASS unparseable compares equal
+PASS minor version
+PASS duplicate versions detected
+PASS config saved and loaded
+PASS size formatting
+66 passed, 0 failed

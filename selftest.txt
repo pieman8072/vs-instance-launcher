@@ -1,0 +1,27 @@
+PASS instances created
+PASS main window lists normal game + 2 instances
+PASS an instance is selected on start
+PASS selecting every instance didn't throw
+PASS select CI pack
+PASS mod listed and enabled
+PASS world listed
+PASS version shown in the title bar (Vintage Story Instance Launcher  v1.0.1)
+PASS unticking a mod disables it in clientsettings.json
+PASS normal game's settings untouched by the toggle
+PASS list shows the mod disabled after refresh
+PASS ticking re-enables it
+PASS add mods copies the zip in
+PASS launch starts the (fake) game
+PASS last played saved
+PASS modPaths point at the instance at launch
+PASS normal game selectable
+PASS dialog opens: NewInstanceDialog
+PASS dialog opens: NewInstanceDialog
+PASS dialog opens: InstanceOptionsDialog
+PASS dialog opens: SettingsDialog
+PASS dialog opens: PromptDialog
+PASS dialog opens: PickInstanceDialog
+PASS dialog opens: PickSavesDialog
+PASS send to Recycle Bin
+25 passed, 0 failed
+DONE
