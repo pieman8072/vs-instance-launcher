@@ -19,13 +19,16 @@ Each instance is its own Vintage Story data folder. The launcher starts the game
   - Drag mod zips onto the list to add them.
   - Remove mods, or copy them to another instance.
   - Warnings show for wrong game version, missing dependencies, two versions of one mod, and broken zips.
-- **Worlds tab**: copy worlds between instances, import them, or delete them.
+- **Worlds tab**: shows each world's in-game name (read from inside the save, so renaming a world in game shows up here too) next to its file name. Copy worlds between instances, import them, or delete them.
 - **Clone / Rename / Delete**: Delete sends the instance to the Recycle Bin.
 - **Desktop shortcut**: a shortcut that starts that instance straight away.
 
 ## Updates
 - **Mod updates from the in-game mod manager** only affect the instance you're playing. The game saves mods into the running instance's own Mods folder, and the launcher makes sure copied settings don't point back at your normal game's Mods folder.
 - **Game updates** change the game install, and every instance using it moves to the new version. You get a warning when an instance's game version has changed. To keep an instance on its current version, click **Keep game version** *before* updating the game. That copies the install (about the size of the game folder) into the launcher's folder, and the instance keeps using the copy. Other instances can use the same copy (**Options…**).
+
+## Version
+The launcher's version is in the title bar and the bottom-right corner of the window (also in Help → About).
 
 ## Where things are
 - Instances: `%APPDATA%\VintagestoryInstances\<name>\data` (changeable in Settings)

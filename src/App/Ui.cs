@@ -11,6 +11,9 @@ static class Ui
     public static readonly List<string> QuietLog = [];
     public const string Title = "Vintage Story Instance Launcher";
 
+    /// <summary>Launcher version from the csproj (e.g. "1.0.1"), without any build suffix.</summary>
+    public static string Version => Application.ProductVersion.Split('+')[0];
+
     public static void Info(IWin32Window? owner, string text)
     {
         if (Quiet) { QuietLog.Add("INFO " + text); return; }

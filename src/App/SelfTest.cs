@@ -69,6 +69,7 @@ static class SelfTest
                 Check(form.Current?.Name == "CI pack", "select CI pack");
                 Check(form.ModsList.Items.Count == 1 && form.ModsList.Items[0].Checked, "mod listed and enabled");
                 Check(form.SavesList.Items.Count == 1, "world listed");
+                Check(form.Text.Contains("v" + Ui.Version) && Ui.Version.Count(c => c == '.') == 2, $"version shown in the title bar ({form.Text})");
                 foreach (TabPage t in form.Tabs.TabPages) { form.Tabs.SelectedTab = t; Pump(50); }
 
                 form.ModsList.Items[0].Checked = false;

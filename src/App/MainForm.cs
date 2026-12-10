@@ -36,7 +36,7 @@ sealed class MainForm : Form
     public MainForm(InstanceStore store)
     {
         this.store = store;
-        Text = Ui.Title;
+        Text = $"{Ui.Title}  v{Ui.Version}";
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
         Size = new Size(1180, 720);
@@ -56,7 +56,7 @@ sealed class MainForm : Form
         var help = new ToolStripMenuItem("&Help");
         help.DropDownItems.Add("Vintage Story Mod DB", null, (_, _) => Ui.OpenUrl("https://mods.vintagestory.at/"));
         help.DropDownItems.Add("About", null, (_, _) => Ui.Info(this,
-            $"{Ui.Title} {Application.ProductVersion.Split('+')[0]}\n\nEach instance is its own Vintage Story data folder (mods, saves, settings, logs), " +
+            $"{Ui.Title}\nVersion {Ui.Version}\n\nEach instance is its own Vintage Story data folder (mods, saves, settings, logs), " +
             "started with the game's --dataPath option.\n\nInstances folder:\n" + Cfg.InstancesRoot));
         menu.Items.Add(file);
         menu.Items.Add(help);
@@ -68,6 +68,7 @@ sealed class MainForm : Form
         progress = new ToolStripProgressBar { Visible = false, Width = 200 };
         statusStrip.Items.Add(status);
         statusStrip.Items.Add(progress);
+        statusStrip.Items.Add(new ToolStripStatusLabel("v" + Ui.Version) { ForeColor = SystemColors.GrayText, Name = "versionLabel" });
 
         // ---- left: instance list ----
         var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, SplitterWidth = 6 };
@@ -177,9 +178,11 @@ sealed class MainForm : Form
         // saves tab
         var savesPage = new TabPage("Worlds") { Padding = new Padding(6) };
         lvSaves = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false };
-        lvSaves.Columns.Add("World", 280);
+        lvSaves.Columns.Add("World", 240);
+        lvSaves.Columns.Add("File", 200);
         lvSaves.Columns.Add("Size", 90, HorizontalAlignment.Right);
-        lvSaves.Columns.Add("Last saved", 160);
+        lvSaves.Columns.Add("Last saved", 150);
+        lvSaves.ShowItemToolTips = true;
         var saveButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, 4, 0, 0) };
         saveButtons.Controls.Add(Ui.MakeButton("Copy to instance…", (_, _) => CopySavesTo()));
         saveButtons.Controls.Add(Ui.MakeButton("Import from…", (_, _) => ImportSaves()));
@@ -386,7 +389,11 @@ sealed class MainForm : Form
         foreach (var s in SaveScanner.Scan(inst.SavesPath))
         {
             var item = new ListViewItem(s.Name) { Tag = s };
+            item.SubItems.Add(s.FileName);
             item.SubItems.Add(FileOps.FormatSize(s.Size));
+            item.ToolTipText = s.WorldName == null
+                ? "Couldn't read the world name from inside this save (is the game using it?), so the file name is shown."
+                : $"\"{s.WorldName}\" is the name shown in game; the file is {s.FileName}.";
             item.SubItems.Add(s.Modified.ToString("g"));
             lvSaves.Items.Add(item);
         }
@@ -811,6 +818,7 @@ sealed class PickSavesDialog : DialogBase
         this.saves = saves;
         AddLabel("Worlds to import:");
         list = AddRow(new CheckedListBox { Height = 220, CheckOnClick = true });
-        foreach (var s in saves) list.Items.Add($"{s.Name}   ({FileOps.FormatSize(s.Size)}, {s.Modified:g})");
+        foreach (var s in saves)
+            list.Items.Add($"{s.Name}   ({(s.Name != s.FileStem ? s.FileName + ", " : "")}{FileOps.FormatSize(s.Size)}, {s.Modified:g})");
     }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1] - 2026-12-10
+
+### Added
+- **Version number in the window.** The title bar and the bottom-right corner show the launcher's version (also in Help → About).
+
+### Changed
+- **Worlds show their in-game name.** The Worlds tab now reads each world's name from inside the save, the same name the game shows, so renaming a world in game also renames it in the launcher. The save's file name is shown in its own column. If a save can't be read (for example while the game is writing it), the file name is shown instead.
+
 ## [1.0.0] - 2026-12-09
 
 ### Added

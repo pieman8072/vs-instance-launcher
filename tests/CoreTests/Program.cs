@@ -173,6 +173,33 @@ try
     var saves = SaveScanner.Scan(full.SavesPath);
     Check(saves.Count == 1 && saves[0].Name == "My World" && saves[0].Size == 1234, "save scanned");
 
+    // --- world names read from inside the save (SQLite gamedata -> protobuf field 13) ---
+    var fx = Path.Combine(AppContext.BaseDirectory, "fixtures");
+    Check(SaveScanner.ReadWorldName(Path.Combine(fx, "overflow.vcdbs")) == "Serene Doodle Place", "world name read across a long overflow chain");
+    Check(SaveScanner.ReadWorldName(Path.Combine(fx, "tiny-pages.vcdbs")) == "Mein schöne Welt é – 世界", "world name with non-English characters, multi-level table list");
+    Check(SaveScanner.ReadWorldName(Path.Combine(fx, "small.vcdbs")) == "Small", "world name from a small save");
+    Check(SaveScanner.ReadWorldName(Path.Combine(fx, "no-name.vcdbs")) == null, "save without a name gives null");
+    Check(SaveScanner.ReadWorldName(Path.Combine(fx, "no-gamedata.vcdbs")) == null, "save without gamedata gives null");
+    Check(SaveScanner.ReadWorldName(Path.Combine(fx, "not-a-db.vcdbs")) == null, "non-database file gives null, no exception");
+    Check(SaveScanner.ReadWorldName(Path.Combine(fx, "missing.vcdbs")) == null, "missing file gives null");
+    var wn = Path.Combine(root, "wn");
+    Directory.CreateDirectory(wn);
+    File.Copy(Path.Combine(fx, "overflow.vcdbs"), Path.Combine(wn, "some file name.vcdbs"));
+    File.Copy(Path.Combine(fx, "not-a-db.vcdbs"), Path.Combine(wn, "broken one.vcdbs"));
+    var scanned = SaveScanner.Scan(wn);
+    Check(scanned.Any(s => s.Name == "Serene Doodle Place" && s.FileStem == "some file name"), "scan shows the in-game name, file name kept separately");
+    Check(scanned.Any(s => s.Name == "broken one" && s.WorldName == null), "unreadable save falls back to its file name");
+    using (var db = new SqliteReader(Path.Combine(fx, "tiny-pages.vcdbs")))
+        Check(db.FindTableRoot("dummy_table_with_a_long_name_079") != null && db.FindTableRoot("nope") == null, "table lookup through interior pages");
+    var realSave = Environment.GetEnvironmentVariable("VSL_REAL_SAVE");
+    if (!string.IsNullOrWhiteSpace(realSave) && File.Exists(realSave))
+    {
+        var expected = Environment.GetEnvironmentVariable("VSL_REAL_SAVE_NAME");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var got = SaveScanner.ReadWorldName(realSave);
+        Check(got == expected, $"real save name read: '{got}' in {sw.ElapsedMilliseconds} ms");
+    }
+
     // --- versions ---
     Check(GameVersion.Compare("1.22.7", "1.22.0") > 0, "1.22.7 > 1.22.0");
     Check(GameVersion.Compare("1.21.6", "1.22.0-rc.1") < 0, "pre-release suffix ignored");

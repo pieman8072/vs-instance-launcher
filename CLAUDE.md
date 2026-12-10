@@ -22,6 +22,10 @@ instances via the client's `--dataPath` argument.
 - Disabled mods: `stringListSettings.disabledMods`, entries `modid@version`. The game rewrites clientsettings.json when it
   closes, so toggling while the game runs gets undone (the UI warns about this).
 - Game version: ProductVersion of `VintagestoryAPI.dll`.
+- World name: a `.vcdbs` save is SQLite. Table `gamedata (savegameid integer PRIMARY KEY, data BLOB)` has one row whose
+  blob is the game's protobuf SaveGame; **field 13 = world name** (checked on a real 1.22.7 save whose file name differs
+  from its in-game name). Other fields seen: 17 a save timestamp string, 18 and 21 game version strings, 34 a GUID.
+  Read with the built-in `SqliteReader` (no native SQLite dependency); cached per file size + mtime.
 
 ## Releases
 Same as the mod repos: `[release]` in a commit message on main (or a dispatch with release=true) publishes `v<version>`
