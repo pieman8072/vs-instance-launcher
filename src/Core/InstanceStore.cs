@@ -61,7 +61,13 @@ public sealed class InstanceStore
     {
         var invalid = Path.GetInvalidFileNameChars().Concat(['<', '>', ':', '"', '/', '\\', '|', '?', '*']).ToHashSet();
         var s = new string(name.Trim().Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray()).Trim('.', ' ');
-        return s.Length == 0 ? "instance" : s;
+        if (s.Length == 0) return "instance";
+        // Names Windows keeps for itself (CON, NUL, COM1...), and the launcher's own folder for kept game versions.
+        var stem = s.Split('.')[0].TrimEnd().ToUpperInvariant();
+        var reserved = stem is "CON" or "PRN" or "AUX" or "NUL" ||
+                       (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3])) ||
+                       s.Equals(GamesFolderName, StringComparison.OrdinalIgnoreCase);
+        return reserved ? "_" + s : s;
     }
 
     /// <summary>Problem with this name, or null if it's fine.</summary>
@@ -105,13 +111,9 @@ public sealed class InstanceStore
                 var src = o.Source.DataPath;
                 if (o.CopyEverything)
                 {
-                    FileOps.CopyDirectory(src, inst.DataPath);
-                    // Logs and caches belong to the old instance.
-                    foreach (var junk in new[] { "Logs", "Cache" })
-                    {
-                        var p = Path.Combine(inst.DataPath, junk);
-                        if (Directory.Exists(p)) Directory.Delete(p, true);
-                    }
+                    // Logs and caches belong to the old instance (and the logs are locked while the game runs).
+                    // The instances folder can be inside VintagestoryData: don't copy every other instance along.
+                    FileOps.CopyDirectory(src, inst.DataPath, skip: [Path.Combine(src, "Logs"), Path.Combine(src, "Cache"), Config.InstancesRoot]);
                     if (o.Source.IsNormal == false && inst.Meta.GamePath == null) inst.Meta.GamePath = o.Source.Meta.GamePath;
                 }
                 else
@@ -161,6 +163,7 @@ public sealed class InstanceStore
 
         var wanted = FileOps.NormalizePath(Path.Combine(Config.InstancesRoot, SafeFolderName(newName)));
         var current = FileOps.NormalizePath(inst.Folder);
+        var oldDataPath = inst.DataPath;
         if (string.Equals(wanted, current, StringComparison.Ordinal)) return Instance.Load(inst.Folder)!;
         if (string.Equals(wanted, current, StringComparison.OrdinalIgnoreCase))
         {
@@ -175,16 +178,16 @@ public sealed class InstanceStore
         }
         else Directory.Move(current, wanted);
         var moved = Instance.Load(wanted)!;
-        FixSettings(moved);
+        FixSettings(moved, oldDataPath);
         return moved;
     }
 
     /// <summary>Point clientsettings.json's mod folders at this instance. Returns true if the file changed.</summary>
-    public bool FixSettings(Instance inst)
+    public bool FixSettings(Instance inst, string? oldDataPath = null)
     {
         var cs = ClientSettingsFile.Load(inst.DataPath);
         if (cs == null) return false;
-        if (!cs.FixModPaths(inst.DataPath, AllDataPaths().Append(Config.NormalDataPath))) return false;
+        if (!cs.FixModPaths(inst.DataPath, AllDataPaths().Append(Config.NormalDataPath).Append(oldDataPath ?? ""))) return false;
         cs.Save();
         return true;
     }
@@ -248,7 +251,8 @@ public sealed class InstanceStore
     // ---- kept game versions ----
 
     /// <summary>Copies of game installs made by "Keep this game version" live here (no instance.json, so they aren't listed as instances).</summary>
-    public string GamesRoot => Path.Combine(Config.InstancesRoot, "_games");
+    public string GamesRoot => Path.Combine(Config.InstancesRoot, GamesFolderName);
+    const string GamesFolderName = "_games";
 
     /// <summary>Folder a kept copy of this game version goes in.</summary>
     public string KeptGamePath(string version) => Path.Combine(GamesRoot, "Vintagestory " + InstanceStore.SafeFolderName(version));
@@ -284,6 +288,8 @@ public sealed class InstanceStore
             var files = Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
                 // the uninstaller belongs to the real install
                 .Where(f => !Path.GetFileName(f).StartsWith("unins", StringComparison.OrdinalIgnoreCase))
+                // nor do the instances, if they're kept inside the game folder
+                .Where(f => FileOps.IsInside(source, Config.InstancesRoot) || !FileOps.IsInside(f, Config.InstancesRoot))
                 .ToList();
             int done = 0;
             foreach (var f in files)

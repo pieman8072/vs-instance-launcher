@@ -30,8 +30,17 @@ public sealed class ClientSettingsFile
     {
         var path = PathFor(dataPath);
         if (!File.Exists(path)) return null;
-        var node = JsonNode.Parse(File.ReadAllText(path),
-            documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        JsonNode? node;
+        try
+        {
+            node = JsonNode.Parse(File.ReadAllText(path),
+                documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"The game's settings file is damaged:\n{path}\n\nDelete or rename it and the game makes a new one " +
+                                           $"(you'll have to log in and pick your settings again).\n\nDetails: {ex.Message}", ex);
+        }
         if (node is not JsonObject obj) throw new InvalidDataException($"{path} is not a JSON object");
         return new ClientSettingsFile(path, obj);
     }
@@ -46,7 +55,7 @@ public sealed class ClientSettingsFile
     public List<string> GetStringList(string key)
     {
         if (root[ListKey] is JsonObject lists && lists[key] is JsonArray arr)
-            return arr.Select(n => n?.GetValue<string>() ?? "").Where(s => s.Length > 0).ToList();
+            return arr.Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "").Where(s => s.Length > 0).ToList();
         return [];
     }
 

@@ -49,6 +49,7 @@ public sealed class LauncherConfig
         }
         catch (Exception)
         {
+            FileOps.KeepUnreadable(ConfigFile); // it's written again when the launcher closes
             cfg = new LauncherConfig();
         }
         cfg.FillDefaults();

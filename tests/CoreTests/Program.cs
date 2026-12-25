@@ -224,6 +224,59 @@ try
     Check(LauncherConfig.Load().LastSelected == "Full" && LauncherConfig.Load().InstancesRoot == cfg.InstancesRoot, "config saved and loaded");
 
     Check(FileOps.FormatSize(1536) == "1.5 KB", "size formatting");
+
+    // --- unexpected situations ---
+    foreach (var bad in new[] { "[]", "\"text\"", "42", "null", "", "{", "{\"name\":\"\\ud800\"}", "{\"modid\":[1],\"dependencies\":7,\"authors\":{}}" })
+    {
+        ModEntry? got = null;
+        try { got = ModScanner.FromJson("x.zip", bad, false); } catch (Exception ex) { Console.WriteLine(ex.GetType().Name); }
+        Check(got != null, "odd modinfo.json doesn't throw: " + bad);
+    }
+
+    // instances folder inside VintagestoryData
+    var normal2 = Path.Combine(root, "Data2");
+    Directory.CreateDirectory(Path.Combine(normal2, "Mods"));
+    Directory.CreateDirectory(Path.Combine(normal2, "Logs"));
+    File.WriteAllText(Path.Combine(normal2, "Mods", "m.zip"), "x");
+    var store2 = new InstanceStore(new LauncherConfig { GamePath = game, NormalDataPath = normal2, InstancesRoot = Path.Combine(normal2, "Instances") });
+    using (new FileStream(Path.Combine(normal2, "Logs", "client-main.log"), FileMode.Create, FileAccess.Write, FileShare.None))
+    {
+        var n1 = store2.Clone(store2.Normal(), "One");
+        var n2 = store2.Clone(store2.Normal(), "Two");
+        Check(File.Exists(Path.Combine(n2.ModsPath, "m.zip")) && !Directory.Exists(Path.Combine(n1.DataPath, "Instances")) &&
+              !Directory.Exists(Path.Combine(n2.DataPath, "Instances")), "clone with the instances folder inside the data folder, logs locked");
+    }
+    FileOps.CopyDirectory(normal2, Path.Combine(normal2, "sub", "copy"));
+    Check(!Directory.Exists(Path.Combine(normal2, "sub", "copy", "sub", "copy")), "copying a folder into itself stops");
+
+    Check(InstanceStore.SafeFolderName("con") == "_con" && InstanceStore.SafeFolderName("Aux.old") == "_Aux.old" &&
+          InstanceStore.SafeFolderName("com1") == "_com1" && InstanceStore.SafeFolderName("Console") == "Console", "names Windows reserves");
+    Check(!FileOps.SamePath(store2.Create(new CreateOptions { Name = "_games" }).Folder, store2.GamesRoot), "an instance can't take the kept games folder");
+
+    // game settings: damaged file, odd entries
+    var odd = store2.Create(new CreateOptions { Name = "Odd" });
+    File.WriteAllText(ClientSettingsFile.PathFor(odd.DataPath), "{\"stringListSettings\":{\"modPaths\":[1,null,\"Mods\"],\"disabledMods\":[{},\"a@1\"]}}");
+    var oddCs = ClientSettingsFile.Load(odd.DataPath)!;
+    Check(oddCs.IsDisabled("a", "1") && oddCs.ModPaths.SequenceEqual(["Mods"]), "odd entries in clientsettings.json are skipped");
+    File.WriteAllText(ClientSettingsFile.PathFor(odd.DataPath), "{ \"stringList");
+    var msg = "";
+    try { store2.FixSettings(odd); } catch (InvalidDataException ex) { msg = ex.Message; }
+    Check(msg.Contains("damaged"), "damaged clientsettings.json gives a clear message");
+
+    // rename drops the old mods folder from the game's list
+    var ren = store2.Create(new CreateOptions { Name = "Before" });
+    File.WriteAllText(ClientSettingsFile.PathFor(ren.DataPath), new JsonObject { ["stringListSettings"] = new JsonObject { ["modPaths"] = new JsonArray("Mods", ren.ModsPath) } }.ToJsonString());
+    var ren2 = store2.Rename(ren, "After");
+    Check(ClientSettingsFile.Load(ren2.DataPath)!.ModPaths.SequenceEqual(["Mods", ren2.ModsPath]), "rename re-points modPaths and drops the old path");
+
+    // unreadable launcher files are kept
+    File.WriteAllText(Path.Combine(ren2.Folder, Instance.MetaFile), "{ \"Name\": \"After\", \"GamePath\": \"D:/old game");
+    Check(Instance.Load(ren2.Folder)!.Name == "After" && File.ReadAllText(Path.Combine(ren2.Folder, Instance.MetaFile + ".unreadable")).Contains("old game"), "unreadable instance.json is kept");
+    File.WriteAllText(LauncherConfig.ConfigFile, "{ \"InstancesRoot\": \"E:/mine\", ");
+    LauncherConfig.Load().Save();
+    Check(File.ReadAllText(LauncherConfig.ConfigFile + ".unreadable").Contains("E:/mine"), "unreadable launcher settings are kept");
+
+    Check(FileOps.QuoteArg("My pack") == "\"My pack\"" && FileOps.QuoteArg("6\" gun") == "\"6\\\" gun\"" && FileOps.QuoteArg("a\\") == "\"a\\\\\"", "shortcut arguments quoted");
 }
 catch (Exception ex)
 {

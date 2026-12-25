@@ -220,8 +220,15 @@ sealed class MainForm : Form
         };
         // Pick up changes made while the game ran (mods updated in game, new worlds).
         Activated += (_, _) => { if (!busy && !inModCheck && !populatingMods && current != null) RefreshDetails(keepScroll: true); };
-        FormClosing += (_, _) =>
+        FormClosing += (_, e) =>
         {
+            if (busy && e.CloseReason == CloseReason.UserClosing)
+            {
+                // closing now would leave half a copy behind
+                e.Cancel = true;
+                Ui.Info(this, "Still copying. Wait until it's done, then close the launcher.");
+                return;
+            }
             SaveNotes();
             Cfg.LastSelected = current?.Name;
             try { Cfg.Save(); } catch (Exception) { }
@@ -634,13 +641,16 @@ sealed class MainForm : Form
                 // Same mod, other version: offer to replace the old file.
                 var incoming = p.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? ModScanner.ReadZip(p) : null;
                 var old = incoming?.ModId == null ? null : existing.FirstOrDefault(m => string.Equals(m.ModId, incoming.ModId, StringComparison.OrdinalIgnoreCase) && !FileOps.SamePath(m.FullPath, target));
-                if (old != null && Ui.Confirm(this, $"{incoming!.DisplayName} {old.Version} is already installed. Replace it with {incoming.Version}?\n\n(The old file goes to the Recycle Bin.)", true))
-                {
-                    Ui.Recycle(old.FullPath);
-                    replaced.Add(incoming.DisplayName);
-                }
+                var replaceOld = old != null && Ui.Confirm(this, $"{incoming!.DisplayName} {old.Version} is already installed. Replace it with {incoming.Version}?\n\n(The old file goes to the Recycle Bin.)", true);
                 if ((File.Exists(target) || Directory.Exists(target)) && !Ui.Confirm(this, $"{Path.GetFileName(target)} is already in this instance. Overwrite it?", true)) continue;
+                if (Directory.Exists(target)) Ui.RecycleDirectory(target); // a folder mod: don't leave the old version's files in it
                 FileOps.CopyInto(p, current.ModsPath, overwrite: true);
+                // only once the new one is in place
+                if (replaceOld)
+                {
+                    Ui.Recycle(old!.FullPath);
+                    replaced.Add(incoming!.DisplayName);
+                }
                 added++;
             }
             catch (Exception ex) { Ui.Error(this, $"Couldn't add {Path.GetFileName(p)}: {ex.Message}"); }

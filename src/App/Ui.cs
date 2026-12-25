@@ -98,7 +98,7 @@ static class Ui
         {
             dynamic sc = shell.CreateShortcut(lnk);
             sc.TargetPath = exe;
-            sc.Arguments = "--launch \"" + inst.Name + "\"";
+            sc.Arguments = "--launch " + FileOps.QuoteArg(inst.Name);
             sc.WorkingDirectory = Path.GetDirectoryName(exe);
             sc.Description = "Start Vintage Story with the " + inst.Name + " instance";
             var gameExe = GameInstall.ExePath(inst.EffectiveGamePath(store.Config));

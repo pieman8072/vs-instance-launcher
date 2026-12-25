@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.2] - 2026-12-26
+
+### Fixed
+- **Cloning the normal game no longer copies itself over and over** when your instances folder is inside VintagestoryData.
+- **One mod with a broken modinfo.json can't crash the mod list any more.** It's shown in red like other broken mods.
+- **Clone works while the game is running.** It used to stop at the game's locked log files.
+- **Adding a mod: the old version is only removed once the new one is in place.** Saying yes to "replace" and then no to "overwrite" used to remove the mod altogether.
+- Replacing a folder mod no longer leaves files of the old version behind.
+- The launcher can't be closed in the middle of a copy, which left half an instance on your disk.
+- Instances can be called things like "con" or "aux" (names Windows keeps for itself), and desktop shortcuts work for names with quotes in them.
+- If the launcher's settings or an instance's details can't be read, the old file is kept as `.unreadable` instead of being replaced. A damaged game settings file gives a clear message.
+
 ## [1.0.1] - 2026-12-10
 
 ### Added

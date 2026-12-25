@@ -42,6 +42,8 @@ public sealed class Instance
         IsNormal = isNormal;
     }
 
+    bool metaUnread;
+
     public string Name => Meta.Name;
 
     /// <summary>The folder passed to the game as --dataPath.</summary>
@@ -67,12 +69,19 @@ public sealed class Instance
         }
         catch (JsonException)
         {
-            return new Instance(folder, new InstanceMeta { Name = Path.GetFileName(folder), Notes = "instance.json was unreadable and has been reset." });
+            FileOps.KeepUnreadable(file); // the kept game version and notes can still be read out of it by hand
+            return new Instance(folder, new InstanceMeta { Name = Path.GetFileName(folder), Notes = "instance.json was unreadable and has been reset. The old one is kept as instance.json.unreadable." });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // In use or not allowed right now: list it anyway, and don't write over details that couldn't be read.
+            return new Instance(folder, new InstanceMeta { Name = Path.GetFileName(folder) }) { metaUnread = true };
         }
     }
 
     public void SaveMeta()
     {
+        if (metaUnread) return;
         if (IsNormal) return; // nothing is written into the normal data folder
         FileOps.WriteAllTextAtomic(Path.Combine(Folder, MetaFile), JsonSerializer.Serialize(Meta, JsonOpts));
     }

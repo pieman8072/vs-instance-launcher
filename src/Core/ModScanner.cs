@@ -77,6 +77,8 @@ public static class ModScanner
         {
             using var doc = JsonDocument.Parse(json.TrimStart('﻿'), JsonOpts);
             var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return new ModEntry { FullPath = path, IsFolder = isFolder, Problem = "modinfo.json is broken: it isn't a list of settings in { }" };
             string? Str(string key)
             {
                 foreach (var p in root.EnumerateObject())
@@ -128,7 +130,7 @@ public static class ModScanner
                 ModDependencies = deps,
             };
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) // the second: text with broken characters
         {
             return new ModEntry { FullPath = path, IsFolder = isFolder, Problem = "modinfo.json is broken: " + ex.Message };
         }
