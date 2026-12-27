@@ -1,0 +1,47 @@
+PASS instances created
+PASS main window lists normal game + 2 instances
+PASS an instance is selected on start
+PASS selecting every instance didn't throw
+PASS select CI pack
+PASS mod listed and enabled
+PASS world listed
+PASS version shown in the title bar (Vintage Story Instance Launcher  v1.0.3)
+PASS unticking a mod disables it in clientsettings.json
+PASS normal game's settings untouched by the toggle
+PASS list shows the mod disabled after refresh
+PASS ticking re-enables it
+PASS add mods copies the zip in
+PASS launch starts the (fake) game
+PASS last played saved
+PASS modPaths point at the instance at launch
+PASS notes are saved when the window is left
+PASS coming back to the window doesn't wipe the notes being typed
+PASS adding the inner folder of a double-nested mod keeps the mod
+PASS copying worlds asks first while the game runs
+PASS world copied to another instance
+PASS cloning asks first while the game runs
+PASS clone listed with its world
+PASS a new instance is made in the background, not while the window hangs
+PASS new instance listed and selected when it's done
+PASS instance with unreadable details can't be played
+PASS nor started another way
+PASS it's back once the file can be read
+PASS normal game selectable
+PASS Play on the normal game uses the data folder whose worlds are shown
+PASS dialog opens: NewInstanceDialog
+PASS dialog opens: NewInstanceDialog
+PASS dialog opens: InstanceOptionsDialog
+PASS dialog opens: SettingsDialog
+PASS dialog opens: PromptDialog
+PASS dialog opens: PickInstanceDialog
+PASS dialog opens: PickSavesDialog
+PASS New instance dialog leaves the copying to the window
+PASS shortcut for a name in another language, with quotes
+PASS Windows may ask before erasing what doesn't fit in the Recycle Bin (but not in this test)
+PASS send to Recycle Bin
+INFO dialog: CONFIRM gamma is already in this instance. Overwrite it?
+INFO dialog: CONFIRM Vintage Story is running. A world that's open in the game can come out broken, or without your latest progress. Close the game first to be safe.  Copy anyway?
+INFO dialog: CONFIRM Vintage Story is running. A world that's open in the game can come out broken, or without your latest progress. Close the game first to be safe.  Copy anyway?
+INFO dialog: ERROR Couldn't start the game:  This instance's details (instance.json) can't be read right now. Another program may have the file open. Close that program, then try again.
+41 passed, 0 failed
+DONE
