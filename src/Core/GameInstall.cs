@@ -44,9 +44,13 @@ public static class GameInstall
         }
     }
 
+    /// <summary>Pretend the game is (not) running. Only used by the tests and the self-test.</summary>
+    public static bool? RunningOverride;
+
     /// <summary>Is a Vintage Story client running right now?</summary>
     public static bool IsGameRunning()
     {
+        if (RunningOverride != null) return RunningOverride.Value;
         try
         {
             var procs = Process.GetProcessesByName("Vintagestory");

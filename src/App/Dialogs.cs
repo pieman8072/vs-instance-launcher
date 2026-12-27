@@ -205,7 +205,8 @@ sealed class NewInstanceDialog : DialogBase
     readonly CheckBox settings, mods, saves;
     readonly GameFolderChooser game;
     readonly List<Instance> sources;
-    public Instance? CreatedInstance { get; private set; }
+    /// <summary>What to create, once OK was pressed. The window does the copying in the background.</summary>
+    public CreateOptions? Options { get; private set; }
 
     public NewInstanceDialog(InstanceStore store, Instance? preselectSource) : base("New instance")
     {
@@ -253,26 +254,18 @@ sealed class NewInstanceDialog : DialogBase
     {
         var err = store.ValidateName(name.Text);
         if (err != null) { Ui.Error(this, err); return false; }
-        try
+        var from = source.SelectedIndex > 0 ? sources[source.SelectedIndex - 1] : null;
+        if (from != null && saves.Checked && !Ui.ConfirmWorldCopy(this)) return false;
+        Options = new CreateOptions
         {
-            UseWaitCursor = true;
-            CreatedInstance = store.Create(new CreateOptions
-            {
-                Name = name.Text.Trim(),
-                Source = source.SelectedIndex > 0 ? sources[source.SelectedIndex - 1] : null,
-                CopySettings = settings.Checked,
-                CopyMods = mods.Checked,
-                CopySaves = saves.Checked,
-                GamePath = game.Value,
-            });
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Ui.Error(this, "Couldn't create the instance:\n\n" + ex.Message);
-            return false;
-        }
-        finally { UseWaitCursor = false; }
+            Name = name.Text.Trim(),
+            Source = from,
+            CopySettings = settings.Checked,
+            CopyMods = mods.Checked,
+            CopySaves = saves.Checked,
+            GamePath = game.Value,
+        };
+        return true;
     }
 }
 

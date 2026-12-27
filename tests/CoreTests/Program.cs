@@ -129,7 +129,10 @@ try
     var psi = store.BuildStartInfo(a);
     Check(psi.FileName == Path.Combine(game, "Vintagestory.exe") && psi.WorkingDirectory == game, "starts the game exe from its folder");
     Check(psi.ArgumentList.SequenceEqual(["--dataPath", a.DataPath]), "passes --dataPath");
-    Check(store.BuildStartInfo(store.Normal()).ArgumentList.Count == 0, "normal game gets no --dataPath");
+    Check(store.BuildStartInfo(store.Normal()).ArgumentList.SequenceEqual(["--dataPath", normal]), "normal game in another folder than usual: that folder is passed");
+    var usual = new LauncherConfig { GamePath = game, InstancesRoot = cfg.InstancesRoot };
+    usual.FillDefaults();
+    Check(new InstanceStore(usual).BuildStartInfo(new InstanceStore(usual).Normal()).ArgumentList.Count == 0, "normal game in the usual folder gets no --dataPath");
     a.Meta.ExtraArgs = "--tracelog --addModPath \"C:\\My Mods\"";
     Check(store.BuildStartInfo(a).ArgumentList.SequenceEqual(["--dataPath", a.DataPath, "--tracelog", "--addModPath", "C:\\My Mods"]), "extra args split with quotes");
     a.Meta.ExtraArgs = null;
@@ -277,6 +280,148 @@ try
     Check(File.ReadAllText(LauncherConfig.ConfigFile + ".unreadable").Contains("E:/mine"), "unreadable launcher settings are kept");
 
     Check(FileOps.QuoteArg("My pack") == "\"My pack\"" && FileOps.QuoteArg("6\" gun") == "\"6\\\" gun\"" && FileOps.QuoteArg("a\\") == "\"a\\\\\"", "shortcut arguments quoted");
+
+    // --- worlds: the old one is never at risk ---
+    var from = Path.Combine(root, "worlds from");
+    var to = Path.Combine(root, "worlds to");
+    Directory.CreateDirectory(from);
+    Directory.CreateDirectory(to);
+    string World(string dir, string name) => Path.Combine(dir, name);
+    string[] Names(string dir) => Directory.GetFileSystemEntries(dir).Select(p => Path.GetFileName(p)!).Order(StringComparer.Ordinal).ToArray();
+    File.WriteAllText(World(from, "A.vcdbs"), "new A");
+    File.WriteAllText(World(from, "A.vcdbs-wal"), "new A unsaved");
+    File.WriteAllText(World(to, "A.vcdbs"), "old A");
+    File.WriteAllText(World(to, "A.vcdbs-journal"), "old A journal");
+
+    // the copy fails after the world itself was copied: its side file is locked
+    using (new FileStream(World(from, "A.vcdbs-wal"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+    {
+        var r = WorldCopy.CopyAll([World(from, "A.vcdbs")], to);
+        Check(r.Copied == 0 && r.Failed.Count == 1 && r.Replaced.Count == 0 && File.ReadAllText(World(to, "A.vcdbs")) == "old A" &&
+              Names(to).SequenceEqual(["A.vcdbs", "A.vcdbs-journal"]), "failed world copy: the old world is untouched, nothing left behind");
+    }
+    var gone = WorldCopy.CopyAll([World(from, "gone.vcdbs"), World(from, "A.vcdbs")], to);
+    Check(gone.Copied == 1 && gone.Failed.Count == 1 && gone.Failed[0].StartsWith("gone: "), "one world that can't be read doesn't stop the others");
+    Check(File.ReadAllText(World(to, "A.vcdbs")) == "new A" && File.ReadAllText(World(to, "A.vcdbs-wal")) == "new A unsaved" && !File.Exists(World(to, "A.vcdbs-journal")),
+        "overwritten world: the new one with its own side files, none of the old one's");
+    Check(gone.Replaced.SequenceEqual([World(to, "A (old).vcdbs"), World(to, "A (old).vcdbs-journal")]) && File.ReadAllText(gone.Replaced[0]) == "old A", "the old world is handed back for the Recycle Bin");
+    File.WriteAllText(World(to, "B.vcdbs"), "old B");
+    Check(WorldCopy.CopyAll([World(from, "B.vcdbs")], to).Failed.Count == 1 && File.ReadAllText(World(to, "B.vcdbs")) == "old B", "a missing world doesn't move the old one away");
+    Check(WorldCopy.CopyAll([World(from, "A.vcdbs")], Path.Combine(root, "worlds new")) is { Copied: 1, Replaced.Count: 0 }, "world copied where there was none");
+
+    // the swap itself fails halfway: put everything back
+    var threw = false;
+    try { FileOps.MoveAll([(World(to, "A.vcdbs"), World(to, "A2.vcdbs")), (World(to, "not there"), World(to, "A.vcdbs"))]); } catch (IOException) { threw = true; }
+    Check(threw && File.ReadAllText(World(to, "A.vcdbs")) == "new A" && !File.Exists(World(to, "A2.vcdbs")), "a swap that fails halfway is undone");
+
+    // --- adding mods: copied first, the old one only moved away after that ---
+    var mdir = Path.Combine(root, "modsdir");
+    string ModFolder(string path, string version, params string[] extra)
+    {
+        Directory.CreateDirectory(path);
+        File.WriteAllText(Path.Combine(path, "modinfo.json"), $"{{\"modid\":\"foo\",\"version\":\"{version}\"}}");
+        foreach (var x in extra) File.WriteAllText(Path.Combine(path, x), version);
+        return path;
+    }
+    // a zip unpacked one level too deep: the inner folder is dropped on the list
+    var inner = ModFolder(Path.Combine(mdir, "foo", "foo"), "1");
+    var oldFoo = FileOps.InstallMod(inner, mdir);
+    Check(File.Exists(Path.Combine(mdir, "foo", "modinfo.json")) && oldFoo == Path.Combine(mdir, "foo (old)") && Directory.Exists(Path.Combine(oldFoo, "foo")), "the inner folder of a double-nested mod is moved up, not lost");
+    Directory.Delete(oldFoo!, true);
+    var foo2 = ModFolder(Path.Combine(root, "elsewhere", "foo"), "2", "z.txt");
+    using (new FileStream(Path.Combine(foo2, "z.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+    {
+        threw = false;
+        try { FileOps.InstallMod(foo2, mdir); } catch (IOException) { threw = true; }
+        Check(threw && ModScanner.Scan(mdir) is [{ Version: "1" }] && Names(mdir).SequenceEqual(["foo"]), "failed folder mod copy: the old mod is untouched, nothing left behind");
+    }
+    Directory.CreateDirectory(Path.Combine(mdir, "_unfinished copy", "foo")); // as if the launcher was killed while copying
+    File.WriteAllText(Path.Combine(mdir, "foo", "only in 1.txt"), "");
+    var old1 = FileOps.InstallMod(foo2, mdir);
+    Check(ModScanner.Scan(mdir).Single(m => m.FileName == "foo").Version == "2" && Names(Path.Combine(mdir, "foo")).SequenceEqual(["modinfo.json", "z.txt"]) &&
+          File.Exists(Path.Combine(old1!, "only in 1.txt")) && Names(mdir).SequenceEqual(["foo", "foo (old)"]), "folder mod replaced, no files of the old version in it");
+    var zipNew = Path.Combine(root, "elsewhere", "bar.zip");
+    File.WriteAllText(zipNew, "new");
+    File.WriteAllText(Path.Combine(mdir, "bar.zip"), "old zip");
+    using (new FileStream(zipNew, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+    {
+        threw = false;
+        try { FileOps.InstallMod(zipNew, mdir); } catch (IOException) { threw = true; }
+        Check(threw && File.ReadAllText(Path.Combine(mdir, "bar.zip")) == "old zip", "failed zip copy: the old zip is untouched");
+    }
+    Check(FileOps.InstallMod(zipNew, mdir) == null && File.ReadAllText(Path.Combine(mdir, "bar.zip")) == "new" && Names(mdir).SequenceEqual(["bar.zip", "foo", "foo (old)"]), "zip mod overwritten");
+
+    // --- kept game versions: unfinished copies ---
+    var store3 = new InstanceStore(new LauncherConfig { GamePath = game, NormalDataPath = normal, InstancesRoot = Path.Combine(root, "inst3") });
+    var k = store3.Create(new CreateOptions { Name = "K" });
+    var half = store3.KeptGamePath(gv!) + ".copying";
+    var cancel = new CancellationTokenSource();
+    var seen = 0;
+    threw = false;
+    try { store3.KeepGameVersion(k, new Now(() => { if (File.Exists(Path.Combine(half, GameInstall.ClientExe))) { seen = store3.KeptGames().Count + 1; cancel.Cancel(); } }), cancel.Token); }
+    catch (OperationCanceledException) { threw = true; }
+    Check(threw && seen == 1, "a game copy that's still being made isn't offered");
+    Check(!Directory.Exists(half) && store3.KeptGames().Count == 0 && k.Meta.GamePath == null, "a failed game copy is cleaned up and the instance unchanged");
+    Directory.CreateDirectory(half); // left by a crash or an older launcher
+    File.Copy(Path.Combine(game, GameInstall.ClientExe), Path.Combine(half, GameInstall.ClientExe));
+    File.Copy(Path.Combine(game, "VintagestoryAPI.dll"), Path.Combine(half, "VintagestoryAPI.dll"));
+    Check(store3.KeptGames().Count == 0, "a left-over unfinished game copy isn't offered");
+    k.Meta.GamePath = half;
+    threw = false;
+    try { store3.KeepGameVersion(k); } catch (InvalidOperationException) { threw = true; }
+    Check(threw && Directory.Exists(half), "keeping the version of an unfinished copy is refused");
+    k.Meta.GamePath = null;
+    Check(store3.KeepGameVersion(k) == store3.KeptGamePath(gv!) && store3.KeptGames().Count == 1 && !Directory.Exists(half), "the next try makes a complete copy");
+
+    // --- clones keep what the update warning needs ---
+    var orig = store3.Create(new CreateOptions { Name = "Played" });
+    orig.Meta.LastGameVersion = "0.9.0";
+    orig.Meta.ExtraArgs = "--tracelog";
+    orig.SaveMeta();
+    var twin = Instance.Load(store3.Clone(orig, "Played copy").Folder)!;
+    Check(store3.GameVersionChange(twin)?.Old == "0.9.0" && twin.Meta.ExtraArgs == "--tracelog", "clone warns about a game update and keeps the extra arguments");
+    var withWorlds = store3.Create(new CreateOptions { Name = "With worlds", Source = orig, CopySaves = true });
+    var modsOnly = store3.Create(new CreateOptions { Name = "Mods only", Source = orig, CopyMods = true });
+    Check(store3.GameVersionChange(withWorlds) != null && store3.GameVersionChange(modsOnly) == null && withWorlds.Meta.ExtraArgs == null, "new instance warns only when worlds were copied");
+
+    // --- instance.json in use by another program ---
+    orig.Meta.GamePath = Path.Combine(root, "kept old game");
+    orig.SaveMeta();
+    var details = File.ReadAllText(Path.Combine(orig.Folder, Instance.MetaFile));
+    using (new FileStream(Path.Combine(orig.Folder, Instance.MetaFile), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+    {
+        var locked = store3.List().First(i => i.Folder == orig.Folder);
+        string Refused(Action act) { try { act(); return ""; } catch (InvalidOperationException ex) { return ex.Message; } }
+        Check(locked.MetaUnread, "instance with a locked instance.json is listed as unreadable");
+        Check(Refused(() => store3.Launch(locked)).Contains("instance.json"), "it isn't started on the default game version");
+        locked.Meta.Notes = "typed";
+        Check(new Action[] { locked.SaveMeta, () => store3.Clone(locked, "Twin"), () => store3.Rename(locked, "Other"), () => store3.KeepGameVersion(locked) }
+            .All(act => Refused(act).Contains("instance.json")) && store3.Find("Twin") == null, "saving, cloning, renaming or keeping a version is refused, not skipped");
+    }
+    Check(File.ReadAllText(Path.Combine(orig.Folder, Instance.MetaFile)) == details && !Instance.Load(orig.Folder)!.MetaUnread, "its details are unchanged and readable again");
+
+    // --- oversized modinfo.json ---
+    var bigDir = Path.Combine(root, "big mods");
+    Directory.CreateDirectory(Path.Combine(bigDir, "folder"));
+    var blank = new string(' ', 8 * 1024 * 1024);
+    File.WriteAllText(Path.Combine(bigDir, "folder", "modinfo.json"), blank);
+    using (var z = ZipFile.Open(Path.Combine(bigDir, "big.zip"), ZipArchiveMode.Create))
+    using (var w = new StreamWriter(z.CreateEntry("modinfo.json").Open())) w.Write(blank);
+    using (var z = ZipFile.Open(Path.Combine(bigDir, "ok.zip"), ZipArchiveMode.Create))
+    using (var w = new StreamWriter(z.CreateEntry("modinfo.json").Open())) w.Write("{\"modid\":\"ok\"}" + new string(' ', 500_000));
+    var before = GC.GetTotalAllocatedBytes();
+    var big = ModScanner.Scan(bigDir);
+    var used = GC.GetTotalAllocatedBytes() - before;
+    Check(big.Count == 3 && big.Count(m => m.Problem?.Contains("too big") == true) == 2 && big.Any(m => m.ModId == "ok") && used < 8_000_000, $"huge modinfo.json isn't read ({used / 1024} KB used)");
+    before = GC.GetTotalAllocatedBytes();
+    ModScanner.Scan(bigDir);
+    used = GC.GetTotalAllocatedBytes() - before;
+    Check(used < 100_000, $"unchanged zips aren't read again ({used / 1024} KB used)");
+    using (var z = ZipFile.Open(Path.Combine(bigDir, "ok.zip"), ZipArchiveMode.Update)) z.CreateEntry("extra.txt");
+    File.Delete(Path.Combine(bigDir, "big.zip"));
+    using (var z = ZipFile.Open(Path.Combine(bigDir, "big.zip"), ZipArchiveMode.Create))
+    using (var w = new StreamWriter(z.CreateEntry("modinfo.json").Open())) w.Write("{\"modid\":\"fixed\"}");
+    Check(ModScanner.Scan(bigDir).Any(m => m.ModId == "fixed") && ModScanner.Scan(bigDir).Any(m => m.ModId == "ok"), "a changed zip is read again");
 }
 catch (Exception ex)
 {
@@ -290,3 +435,9 @@ finally
 
 Console.WriteLine($"{passes} passed, {failures} failed");
 return failures;
+
+/// <summary>Progress that reports straight away (Progress&lt;T&gt; reports later, on another thread).</summary>
+sealed class Now(Action report) : IProgress<(int Done, int Total)>
+{
+    public void Report((int Done, int Total) value) => report();
+}

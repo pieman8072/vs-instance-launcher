@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using VSLauncher.Core;
 
@@ -89,9 +90,61 @@ static class SelfTest
                 Check(Instance.Load(inst.Folder)!.Meta.LastPlayed != null, "last played saved");
                 Check(ClientSettingsFile.Load(inst.DataPath)!.ModPaths.Contains(inst.ModsPath), "modPaths point at the instance at launch");
 
+                // Notes: going to another window and back raises these two on the form, but not Leave on the text box.
+                void Raise(string handler) => typeof(Form).GetMethod(handler, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [EventArgs.Empty]);
+                string? SavedNotes() => Instance.Load(inst.Folder)!.Meta.Notes;
+                form.NotesBox.Text = "typed, then Alt-Tab";
+                Raise("OnDeactivate");
+                Check(SavedNotes() == "typed, then Alt-Tab", "notes are saved when the window is left");
+                form.NotesBox.Text = "typed more";
+                Raise("OnActivated");
+                Check(form.NotesBox.Text == "typed more" && SavedNotes() == "typed more", "coming back to the window doesn't wipe the notes being typed");
+
+                // A mod folder unpacked one level too deep: add the inner folder.
+                var inner = Path.Combine(inst.ModsPath, "gamma", "gamma");
+                Directory.CreateDirectory(inner);
+                File.WriteAllText(Path.Combine(inner, "modinfo.json"), "{\"modid\":\"gamma\",\"version\":\"1.0.0\"}");
+                form.AddMods([inner]);
+                Pump();
+                Check(File.Exists(Path.Combine(inst.ModsPath, "gamma", "modinfo.json")), "adding the inner folder of a double-nested mod keeps the mod");
+
+                // Copies run in the background. Outside a message loop the test has to say where they report back to.
+                void Start(Action copy) { SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext()); copy(); }
+                void WaitForCopy() { for (int i = 0; i < 100 && form.IsBusy; i++) Pump(50); }
+
+                var worlds = SaveScanner.Scan(store.Normal().SavesPath);
+                var emptyOne = store.Find("Empty one")!;
+                var copied = Path.Combine(emptyOne.SavesPath, "Test World.vcdbs");
+                GameInstall.RunningOverride = true;
+                Start(() => form.CopySaves(worlds, emptyOne));
+                WaitForCopy();
+                Check(!File.Exists(copied) && Ui.QuietLog.Any(l => l.StartsWith("CONFIRM Vintage Story is running")), "copying worlds asks first while the game runs");
+                GameInstall.RunningOverride = false;
+                Start(() => form.CopySaves(worlds, emptyOne));
+                WaitForCopy();
+                Check(File.Exists(copied), "world copied to another instance");
+
+                Start(() => form.CreateInstance(new CreateOptions { Name = "Background", Source = store.Normal(), CopyMods = true, CopySaves = true }));
+                Check(form.IsBusy, "a new instance is made in the background, not while the window hangs");
+                WaitForCopy();
+                Check(!form.IsBusy && form.Current?.Name == "Background" && form.SavesList.Items.Count == 1, "new instance listed and selected when it's done");
+
+                // instance.json in use by another program
+                using (new FileStream(Path.Combine(inst.Folder, Instance.MetaFile), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    form.ReloadInstances("CI pack");
+                    Pump();
+                    Check(form.Current?.MetaUnread == true && !form.PlayButton.Enabled && !form.NotesBox.Enabled, "instance with unreadable details can't be played");
+                    Check(!Ui.TryLaunch(form, store, form.Current!), "nor started another way");
+                }
+                Raise("OnActivated");
+                Pump();
+                Check(form.Current is { MetaUnread: false, Name: "CI pack" } && form.PlayButton.Enabled && form.NotesBox.Text == "typed more", "it's back once the file can be read");
+
                 form.SelectInstance(0);
                 Pump();
                 Check(form.Current?.IsNormal == true, "normal game selectable");
+                Check(form.SavesList.Items.Count == 1 && store.BuildStartInfo(form.Current!).ArgumentList.SequenceEqual(["--dataPath", normal]), "Play on the normal game uses the data folder whose worlds are shown");
                 form.Close();
                 Pump();
             }
@@ -114,6 +167,18 @@ static class SelfTest
                 f.Close();
             }
 
+            using (var d = new NewInstanceDialog(store, store.Normal()))
+            {
+                d.Show();
+                Pump(100);
+                d.AcceptButton!.PerformClick();
+                Check(d.Options?.Name == "My modpack" && store.Find("My modpack") == null, "New instance dialog leaves the copying to the window");
+            }
+
+            var foreign = store.Create(new CreateOptions { Name = "世界 \"6\"" });
+            var lnk = Ui.CreateShortcut(store, foreign, root);
+            Check(File.Exists(lnk) && lnk.Contains("世界") && ShellLink.ReadArguments(lnk) == "--launch \"世界 \\\"6\\\"\"", "shortcut for a name in another language, with quotes");
+
             var tmp = Path.Combine(root, "recycle-me.txt");
             File.WriteAllText(tmp, "x");
             try { Ui.Recycle(tmp); Check(!File.Exists(tmp), "send to Recycle Bin"); }
@@ -128,6 +193,7 @@ static class SelfTest
         }
         finally
         {
+            GameInstall.RunningOverride = null;
             try { Directory.Delete(root, true); } catch (Exception) { }
         }
         lines.Add($"{lines.Count(l => l.StartsWith("PASS"))} passed, {fails} failed");

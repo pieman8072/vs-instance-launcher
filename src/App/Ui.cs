@@ -61,6 +61,11 @@ static class Ui
         else if (File.Exists(path)) RecycleFile(path);
     }
 
+    /// <summary>Copying a world while the game has it open can give a broken copy, so ask first if the game is running.</summary>
+    public static bool ConfirmWorldCopy(IWin32Window? owner) =>
+        !GameInstall.IsGameRunning() ||
+        Confirm(owner, "Vintage Story is running. A world that's open in the game can come out broken, or without your latest progress. Close the game first to be safe.\n\nCopy anyway?");
+
     /// <summary>Launch with the checks a player wants: game found, game updated warning.</summary>
     public static bool TryLaunch(IWin32Window? owner, InstanceStore store, Instance inst)
     {
@@ -86,30 +91,15 @@ static class Ui
         }
     }
 
-    /// <summary>Make "Vintage Story - name.lnk" on the desktop that starts this instance directly.</summary>
-    public static string CreateShortcut(InstanceStore store, Instance inst)
+    /// <summary>Make "Vintage Story - name.lnk" on the desktop (or in another folder) that starts this instance directly.</summary>
+    public static string CreateShortcut(InstanceStore store, Instance inst, string? folder = null)
     {
-        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        var lnk = Path.Combine(desktop, InstanceStore.SafeFolderName("Vintage Story - " + inst.Name) + ".lnk");
+        folder ??= Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var lnk = Path.Combine(folder, InstanceStore.SafeFolderName("Vintage Story - " + inst.Name) + ".lnk");
         var exe = Environment.ProcessPath ?? Application.ExecutablePath;
-        var shellType = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("Windows Script Host isn't available.");
-        dynamic shell = Activator.CreateInstance(shellType)!;
-        try
-        {
-            dynamic sc = shell.CreateShortcut(lnk);
-            sc.TargetPath = exe;
-            sc.Arguments = "--launch " + FileOps.QuoteArg(inst.Name);
-            sc.WorkingDirectory = Path.GetDirectoryName(exe);
-            sc.Description = "Start Vintage Story with the " + inst.Name + " instance";
-            var gameExe = GameInstall.ExePath(inst.EffectiveGamePath(store.Config));
-            sc.IconLocation = (File.Exists(gameExe) ? gameExe : exe) + ",0";
-            sc.Save();
-            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(sc);
-        }
-        finally
-        {
-            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell);
-        }
+        var gameExe = GameInstall.ExePath(inst.EffectiveGamePath(store.Config));
+        ShellLink.Save(lnk, exe, "--launch " + FileOps.QuoteArg(inst.Name), Path.GetDirectoryName(exe) ?? "",
+            "Start Vintage Story with the " + inst.Name + " instance", File.Exists(gameExe) ? gameExe : exe);
         return lnk;
     }
 

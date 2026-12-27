@@ -94,6 +94,7 @@ public sealed class InstanceStore
     {
         var err = ValidateName(o.Name);
         if (err != null) throw new ArgumentException(err);
+        o.Source?.RequireMeta();
 
         var folder = FreeFolder(o.Name);
         var inst = new Instance(folder, new InstanceMeta
@@ -109,6 +110,9 @@ public sealed class InstanceStore
             if (o.Source != null)
             {
                 var src = o.Source.DataPath;
+                // Copied worlds were last opened in this version: warn before a newer game upgrades them.
+                if (o.CopyEverything || o.CopySaves) inst.Meta.LastGameVersion = o.Source.Meta.LastGameVersion;
+                if (o.CopyEverything) inst.Meta.ExtraArgs = o.Source.Meta.ExtraArgs;
                 if (o.CopyEverything)
                 {
                     // Logs and caches belong to the old instance (and the logs are locked while the game runs).
@@ -156,6 +160,7 @@ public sealed class InstanceStore
     public Instance Rename(Instance inst, string newName)
     {
         if (inst.IsNormal) throw new InvalidOperationException("The normal game can't be renamed.");
+        inst.RequireMeta();
         var err = ValidateName(newName, inst);
         if (err != null) throw new ArgumentException(err);
         inst.Meta.Name = newName.Trim();
@@ -202,7 +207,8 @@ public sealed class InstanceStore
             WorkingDirectory = game,
             UseShellExecute = false,
         };
-        if (!inst.IsNormal)
+        // The game finds the usual VintagestoryData by itself, but not another folder picked in Settings.
+        if (!inst.IsNormal || !FileOps.SamePath(inst.DataPath, LauncherConfig.DefaultNormalDataPath))
         {
             psi.ArgumentList.Add("--dataPath");
             psi.ArgumentList.Add(inst.DataPath);
@@ -214,6 +220,7 @@ public sealed class InstanceStore
     /// <summary>Start the game for this instance. Throws with a readable message if it can't.</summary>
     public Process? Launch(Instance inst)
     {
+        inst.RequireMeta(); // it could be kept on another game version than the default
         var game = inst.EffectiveGamePath(Config);
         if (!GameInstall.IsValid(game))
             throw new FileNotFoundException($"Vintagestory.exe wasn't found in \"{game}\". Set the game folder in Settings or in this instance's options.");
@@ -257,12 +264,16 @@ public sealed class InstanceStore
     /// <summary>Folder a kept copy of this game version goes in.</summary>
     public string KeptGamePath(string version) => Path.Combine(GamesRoot, "Vintagestory " + InstanceStore.SafeFolderName(version));
 
-    /// <summary>Kept game copies: (version, folder).</summary>
+    /// <summary>Added to the folder name until the whole game is copied.</summary>
+    const string UnfinishedSuffix = ".copying";
+    static bool IsUnfinished(string folder) => FileOps.NormalizePath(folder).EndsWith(UnfinishedSuffix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Kept game copies: (version, folder). Unfinished ones are left out.</summary>
     public List<(string Version, string Path)> KeptGames()
     {
         if (!Directory.Exists(GamesRoot)) return [];
         return Directory.EnumerateDirectories(GamesRoot)
-            .Where(GameInstall.IsValid)
+            .Where(d => GameInstall.IsValid(d) && !IsUnfinished(d))
             .Select(d => (GameInstall.Version(d) ?? Path.GetFileName(d), d))
             .OrderByDescending(t => t.Item1, Comparer<string>.Create(GameVersion.Compare))
             .ToList();
@@ -275,15 +286,17 @@ public sealed class InstanceStore
     public string KeepGameVersion(Instance inst, IProgress<(int Done, int Total)>? progress = null, CancellationToken ct = default)
     {
         if (inst.IsNormal) throw new InvalidOperationException("The normal game always uses the default install.");
+        inst.RequireMeta();
         var source = inst.EffectiveGamePath(Config);
         if (!GameInstall.IsValid(source)) throw new FileNotFoundException($"No game install at \"{source}\".");
+        if (IsUnfinished(source)) throw new InvalidOperationException($"\"{source}\" is an unfinished copy of the game. Pick another game folder in Options first.");
         var version = GameInstall.Version(source) ?? throw new InvalidDataException("Couldn't read the game version from VintagestoryAPI.dll.");
         var target = KeptGamePath(version);
         if (FileOps.SamePath(source, target)) return target; // already on its own copy
 
         if (!GameInstall.IsValid(target))
         {
-            var tmp = target + ".copying";
+            var tmp = target + UnfinishedSuffix;
             if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
             var files = Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
                 // the uninstaller belongs to the real install
@@ -292,15 +305,23 @@ public sealed class InstanceStore
                 .Where(f => FileOps.IsInside(source, Config.InstancesRoot) || !FileOps.IsInside(f, Config.InstancesRoot))
                 .ToList();
             int done = 0;
-            foreach (var f in files)
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                var dest = Path.Combine(tmp, Path.GetRelativePath(source, f));
-                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                File.Copy(f, dest, true);
-                progress?.Report((++done, files.Count));
+                foreach (var f in files)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var dest = Path.Combine(tmp, Path.GetRelativePath(source, f));
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    File.Copy(f, dest, true);
+                    progress?.Report((++done, files.Count));
+                }
+                Directory.Move(tmp, target);
             }
-            Directory.Move(tmp, target);
+            catch
+            {
+                try { Directory.Delete(tmp, true); } catch (Exception) { }
+                throw;
+            }
         }
         inst.Meta.GamePath = target;
         inst.SaveMeta();

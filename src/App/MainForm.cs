@@ -32,6 +32,8 @@ sealed class MainForm : Form
     public ListView ModsList => lvMods;
     public ListView SavesList => lvSaves;
     public TabControl Tabs => tabs;
+    public TextBox NotesBox => txtNotes;
+    public Button PlayButton => btnPlay;
 
     public MainForm(InstanceStore store)
     {
@@ -218,8 +220,10 @@ sealed class MainForm : Form
             if (!GameInstall.IsValid(Cfg.GamePath))
                 Ui.Info(this, "Vintage Story wasn't found in the usual place. Set your game folder in File → Settings.");
         };
+        // Leaving the window (another program, or one of our dialogs) doesn't raise the notes box's Leave event.
+        Deactivate += (_, _) => SaveNotes();
         // Pick up changes made while the game ran (mods updated in game, new worlds).
-        Activated += (_, _) => { if (!busy && !inModCheck && !populatingMods && current != null) RefreshDetails(keepScroll: true); };
+        Activated += (_, _) => { SaveNotes(); if (!busy && !inModCheck && !populatingMods && current != null) RefreshDetails(keepScroll: true); };
         FormClosing += (_, e) =>
         {
             if (busy && e.CloseReason == CloseReason.UserClosing)
@@ -266,11 +270,11 @@ sealed class MainForm : Form
             try { if (Directory.Exists(inst.ModsPath)) modCount = Directory.EnumerateFileSystemEntries(inst.ModsPath).Count(p => Directory.Exists(p) || p.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)); }
             catch (Exception) { }
             var item = new ListViewItem(inst.Name) { Tag = inst };
-            item.SubItems.Add(version ?? "?");
+            item.SubItems.Add(inst.MetaUnread ? "?" : version ?? "?");
             item.SubItems.Add(modCount.ToString());
             item.SubItems.Add(Ui.Ago(inst.Meta.LastPlayed));
             if (inst.IsNormal) item.Font = new Font(lvInstances.Font, FontStyle.Italic);
-            if (!GameInstall.IsValid(game)) item.ForeColor = Color.Firebrick;
+            if (!GameInstall.IsValid(game) || inst.MetaUnread) item.ForeColor = Color.Firebrick;
             lvInstances.Items.Add(item);
         }
         lvInstances.EndUpdate();
@@ -304,6 +308,7 @@ sealed class MainForm : Form
         var inst = current;
         if (inst == null) return;
         if (!inst.IsNormal && !Directory.Exists(inst.Folder)) { ReloadInstances(); return; }
+        if (inst.MetaUnread && Instance.Load(inst.Folder) is { MetaUnread: false } readable) { ReloadInstances(readable.Name); return; }
 
         var game = inst.EffectiveGamePath(Cfg);
         var version = GameInstall.Version(game);
@@ -311,13 +316,14 @@ sealed class MainForm : Form
         lblSub.Text = (GameInstall.IsValid(game) ? $"Vintage Story {version ?? "?"}" : "Game not found") +
                       (inst.Meta.GamePath != null ? " (own game folder)" : "") + "   •   " + inst.DataPath;
 
-        btnClone.Enabled = true;
-        btnRename.Enabled = btnDelete.Enabled = btnKeepGame.Enabled = btnOptions.Enabled = !inst.IsNormal;
-        btnShortcut.Enabled = true;
-        btnPlay.Enabled = GameInstall.IsValid(game);
+        btnClone.Enabled = btnShortcut.Enabled = !inst.MetaUnread;
+        btnDelete.Enabled = !inst.IsNormal;
+        btnRename.Enabled = btnKeepGame.Enabled = btnOptions.Enabled = !inst.IsNormal && !inst.MetaUnread;
+        btnPlay.Enabled = GameInstall.IsValid(game) && !inst.MetaUnread;
 
         // warnings
         var warnings = new List<string>();
+        if (inst.MetaUnread) warnings.Add(Instance.UnreadText + " Its worlds and mods are fine. Close that program and press Refresh.");
         if (!GameInstall.IsValid(game)) warnings.Add($"Vintagestory.exe isn't in \"{game}\". Fix it in Options (or File → Settings for the default).");
         var change = store.GameVersionChange(inst);
         if (change != null) warnings.Add($"The game has changed from {change.Value.Old} to {change.Value.New} since this instance was last played. Check your mods still work, or use \"Keep game version\" next time before updating.");
@@ -327,7 +333,7 @@ sealed class MainForm : Form
         lblWarning.Visible = warnings.Count > 0;
 
         txtNotes.Text = inst.IsNormal ? "" : inst.Meta.Notes ?? "";
-        txtNotes.Enabled = !inst.IsNormal;
+        txtNotes.Enabled = !inst.IsNormal && !inst.MetaUnread;
         txtNotes.PlaceholderText = inst.IsNormal ? "Notes can't be kept for the normal game." : "Notes about this instance (modpack, server, ideas...)";
 
         RefreshMods(version, keepScroll);
@@ -436,12 +442,15 @@ sealed class MainForm : Form
     void NewInstance()
     {
         using var d = new NewInstanceDialog(store, current);
-        if (d.ShowDialog(this) == DialogResult.OK && d.CreatedInstance != null)
-        {
-            ReloadInstances(d.CreatedInstance.Name);
-            SetStatus($"Created {d.CreatedInstance.Name}");
-        }
+        if (d.ShowDialog(this) == DialogResult.OK && d.Options != null) CreateInstance(d.Options);
     }
+
+    public void CreateInstance(CreateOptions o) =>
+        RunBusy($"Creating {o.Name}…", () => store.Create(o), created =>
+        {
+            ReloadInstances(created.Name);
+            SetStatus($"Created {created.Name}");
+        });
 
     void Clone()
     {
@@ -553,7 +562,7 @@ sealed class MainForm : Form
         if (busy) return;
         busy = true;
         UseWaitCursor = true;
-        foreach (Control c in Controls) if (c is SplitContainer) c.Enabled = false;
+        foreach (Control c in Controls) if (c is SplitContainer or MenuStrip) c.Enabled = false;
         progress.Value = 0;
         progress.Visible = true;
         SetStatus(what);
@@ -565,7 +574,7 @@ sealed class MainForm : Form
         catch (Exception ex) { Ui.Error(this, "That didn't work:\n\n" + ex.Message); SetStatus("Failed: " + ex.Message); }
         finally
         {
-            foreach (Control c in Controls) if (c is SplitContainer) c.Enabled = true;
+            foreach (Control c in Controls) if (c is SplitContainer or MenuStrip) c.Enabled = true;
             progress.Visible = false;
             UseWaitCursor = false;
             busy = false;
@@ -643,15 +652,19 @@ sealed class MainForm : Form
                 var old = incoming?.ModId == null ? null : existing.FirstOrDefault(m => string.Equals(m.ModId, incoming.ModId, StringComparison.OrdinalIgnoreCase) && !FileOps.SamePath(m.FullPath, target));
                 var replaceOld = old != null && Ui.Confirm(this, $"{incoming!.DisplayName} {old.Version} is already installed. Replace it with {incoming.Version}?\n\n(The old file goes to the Recycle Bin.)", true);
                 if ((File.Exists(target) || Directory.Exists(target)) && !Ui.Confirm(this, $"{Path.GetFileName(target)} is already in this instance. Overwrite it?", true)) continue;
-                if (Directory.Exists(target)) Ui.RecycleDirectory(target); // a folder mod: don't leave the old version's files in it
-                FileOps.CopyInto(p, current.ModsPath, overwrite: true);
-                // only once the new one is in place
-                if (replaceOld)
-                {
-                    Ui.Recycle(old!.FullPath);
-                    replaced.Add(incoming!.DisplayName);
-                }
+                var oldFolder = FileOps.InstallMod(p, current.ModsPath);
                 added++;
+                // only once the new one is in place
+                try
+                {
+                    if (oldFolder != null) Ui.Recycle(oldFolder);
+                    if (replaceOld)
+                    {
+                        Ui.Recycle(old!.FullPath);
+                        replaced.Add(incoming!.DisplayName);
+                    }
+                }
+                catch (Exception ex) { Ui.Error(this, $"Added {Path.GetFileName(target)}, but the old version is still in the list. Remove it there.\n\n{ex.Message}"); }
             }
             catch (Exception ex) { Ui.Error(this, $"Couldn't add {Path.GetFileName(p)}: {ex.Message}"); }
         }
@@ -783,21 +796,25 @@ sealed class MainForm : Form
         CopySaves(d.Selected, current);
     }
 
-    void CopySaves(List<SaveEntry> saves, Instance target)
+    public void CopySaves(List<SaveEntry> saves, Instance target)
     {
+        if (!Ui.ConfirmWorldCopy(this)) return;
         var clashes = saves.Where(s => File.Exists(Path.Combine(target.SavesPath, s.FileName))).ToList();
         if (clashes.Count > 0 && !Ui.Confirm(this, $"{string.Join(", ", clashes.Select(c => c.Name))} already exist(s) in \"{target.Name}\". Overwrite?\n\n(No = skip those.)"))
             saves = saves.Except(clashes).ToList();
         if (saves.Count == 0) return;
-        RunBusy($"Copying {saves.Count} world(s) to {target.Name}…", () =>
+        RunBusy($"Copying {saves.Count} world(s) to {target.Name}…", () => WorldCopy.CopyAll(saves.Select(s => s.FullPath), target.SavesPath), r =>
         {
-            Directory.CreateDirectory(target.SavesPath);
-            foreach (var s in saves) File.Copy(s.FullPath, Path.Combine(target.SavesPath, s.FileName), true);
-            return saves.Count;
-        }, n =>
-        {
+            var problems = new List<string>();
+            foreach (var old in r.Replaced)
+            {
+                try { Ui.RecycleFile(old); }
+                catch (Exception) { problems.Add($"The old version couldn't go to the Recycle Bin. It's still there as {Path.GetFileName(old)}."); }
+            }
+            foreach (var f in r.Failed) problems.Add($"Not copied, nothing was changed: {f}");
             RefreshDetails(keepScroll: true);
-            SetStatus($"Copied {n} world(s) to {target.Name}. Worlds made with mods need the same mods in that instance.");
+            SetStatus($"Copied {r.Copied} world(s) to {target.Name}. Worlds made with mods need the same mods in that instance.");
+            if (problems.Count > 0) Ui.Error(this, string.Join("\n\n", problems));
         });
     }
 

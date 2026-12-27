@@ -62,11 +62,15 @@ public sealed class LauncherConfig
         FileOps.WriteAllTextAtomic(ConfigFile, JsonSerializer.Serialize(this, JsonOpts));
     }
 
+    /// <summary>Where the game keeps its data when it's started without --dataPath.</summary>
+    public static string DefaultNormalDataPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VintagestoryData");
+
     public void FillDefaults()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         if (string.IsNullOrWhiteSpace(GamePath)) GamePath = GameInstall.FindDefault() ?? Path.Combine(appData, "Vintagestory");
-        if (string.IsNullOrWhiteSpace(NormalDataPath)) NormalDataPath = Path.Combine(appData, "VintagestoryData");
+        if (string.IsNullOrWhiteSpace(NormalDataPath)) NormalDataPath = DefaultNormalDataPath;
         if (string.IsNullOrWhiteSpace(InstancesRoot)) InstancesRoot = Path.Combine(appData, "VintagestoryInstances");
     }
 }

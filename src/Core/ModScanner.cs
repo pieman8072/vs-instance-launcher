@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -28,6 +29,15 @@ public static class ModScanner
 {
     static readonly JsonDocumentOptions JsonOpts = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
 
+    /// <summary>A real modinfo.json is a few KB. Anything over this isn't read, so a bad mod can't fill the memory.</summary>
+    public const long MaxInfoSize = 1024 * 1024;
+
+    // The list is refreshed every time the window gets focus: read each zip once, until the file changes.
+    static readonly ConcurrentDictionary<string, (long Size, DateTime Modified, ModEntry Entry)> ZipCache = new();
+
+    static ModEntry TooBig(string path, bool isFolder) =>
+        new() { FullPath = path, IsFolder = isFolder, Problem = "modinfo.json is too big to be real (over 1 MB)" };
+
     public static List<ModEntry> Scan(string modsFolder)
     {
         var list = new List<ModEntry>();
@@ -35,7 +45,7 @@ public static class ModScanner
         foreach (var dir in Directory.EnumerateDirectories(modsFolder))
         {
             var info = Path.Combine(dir, "modinfo.json");
-            if (File.Exists(info)) list.Add(FromJson(dir, SafeRead(info), isFolder: true));
+            if (File.Exists(info)) list.Add(new FileInfo(info).Length > MaxInfoSize ? TooBig(dir, true) : FromJson(dir, SafeRead(info), isFolder: true));
             else list.Add(new ModEntry { FullPath = dir, IsFolder = true, Problem = "No modinfo.json in this folder" });
         }
         foreach (var file in Directory.EnumerateFiles(modsFolder))
@@ -51,19 +61,30 @@ public static class ModScanner
     {
         try
         {
-            using var zip = ZipFile.OpenRead(zipPath);
-            // modinfo.json must sit at the zip root.
-            var entry = zip.Entries.FirstOrDefault(e => e.FullName.Equals("modinfo.json", StringComparison.OrdinalIgnoreCase));
-            if (entry == null)
-                return new ModEntry { FullPath = zipPath, Problem = "No modinfo.json at the root of the zip" };
-            using var s = entry.Open();
-            using var r = new StreamReader(s, Encoding.UTF8);
-            return FromJson(zipPath, r.ReadToEnd(), isFolder: false);
+            var file = new FileInfo(zipPath);
+            if (file.Exists && ZipCache.TryGetValue(zipPath, out var c) && c.Size == file.Length && c.Modified == file.LastWriteTimeUtc) return c.Entry;
+            var mod = ReadInfo(zipPath);
+            if (file.Exists) ZipCache[zipPath] = (file.Length, file.LastWriteTimeUtc, mod);
+            return mod;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             return new ModEntry { FullPath = zipPath, Problem = "Can't open zip: " + ex.Message };
         }
+    }
+
+    static ModEntry ReadInfo(string zipPath)
+    {
+        using var zip = ZipFile.OpenRead(zipPath);
+        // modinfo.json must sit at the zip root.
+        var entry = zip.Entries.FirstOrDefault(e => e.FullName.Equals("modinfo.json", StringComparison.OrdinalIgnoreCase));
+        if (entry == null)
+            return new ModEntry { FullPath = zipPath, Problem = "No modinfo.json at the root of the zip" };
+        // .NET never unpacks more than the size the zip claims, so checking the claim is enough.
+        if (entry.Length > MaxInfoSize || entry.CompressedLength > MaxInfoSize) return TooBig(zipPath, false);
+        using var s = entry.Open();
+        using var r = new StreamReader(s, Encoding.UTF8);
+        return FromJson(zipPath, r.ReadToEnd(), isFolder: false);
     }
 
     static string SafeRead(string path)

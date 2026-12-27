@@ -92,6 +92,84 @@ public static class FileOps
         return target;
     }
 
+    /// <summary>Copy one file and make sure all of it arrived.</summary>
+    public static void CopyFileChecked(string source, string dest)
+    {
+        File.Copy(source, dest, true);
+        if (new FileInfo(source).Length != new FileInfo(dest).Length)
+            throw new IOException($"Only part of {Path.GetFileName(source)} was copied.");
+    }
+
+    /// <summary>
+    /// Add a mod file or folder to a Mods folder, replacing one with the same name. The copy is made first, in a sub-folder
+    /// the game doesn't load, so a failed copy changes nothing. An old folder is only renamed; its new path is returned
+    /// (send it to the Recycle Bin), otherwise null.
+    /// </summary>
+    public static string? InstallMod(string source, string modsFolder)
+    {
+        source = NormalizePath(source);
+        if (Path.GetFileName(source).Length == 0) throw new ArgumentException("That's a whole drive, not a mod.");
+        var target = Path.Combine(modsFolder, Path.GetFileName(source));
+        var tempFolder = Path.Combine(modsFolder, "_unfinished copy");
+        var staged = Path.Combine(tempFolder, Guid.NewGuid().ToString("N"), Path.GetFileName(source));
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+            if (Directory.Exists(source)) CopyDirectory(source, staged);
+            else CopyFileChecked(source, staged);
+
+            if (File.Exists(staged) && !Directory.Exists(target))
+            {
+                File.Move(staged, target, overwrite: true);
+                return null;
+            }
+            if (!File.Exists(target) && !Directory.Exists(target))
+            {
+                Directory.Move(staged, target);
+                return null;
+            }
+            var old = FreeOldName(target);
+            MoveAll([(target, old), (staged, target)]);
+            return old;
+        }
+        finally
+        {
+            try { Directory.Delete(tempFolder, true); } catch (Exception) { } // also what a crash left behind
+        }
+    }
+
+    /// <summary>A free name next to this file or folder for its old version: "World (old).vcdbs", "World (old 2).vcdbs"...</summary>
+    public static string FreeOldName(string path)
+    {
+        var ext = Directory.Exists(path) ? "" : Path.GetExtension(path);
+        var stem = path[..(path.Length - ext.Length)];
+        for (int n = 1; ; n++)
+        {
+            var name = stem + (n == 1 ? " (old)" : $" (old {n})") + ext;
+            if (!File.Exists(name) && !Directory.Exists(name)) return name;
+        }
+    }
+
+    /// <summary>Rename files or folders one after the other. If one can't be renamed, the earlier ones are put back.</summary>
+    public static void MoveAll(IReadOnlyList<(string From, string To)> moves)
+    {
+        static void Move(string from, string to)
+        {
+            if (Directory.Exists(from)) Directory.Move(from, to);
+            else File.Move(from, to);
+        }
+        int done = 0;
+        try
+        {
+            for (; done < moves.Count; done++) Move(moves[done].From, moves[done].To);
+        }
+        catch
+        {
+            while (--done >= 0) try { Move(moves[done].To, moves[done].From); } catch (Exception) { }
+            throw;
+        }
+    }
+
     public static string FormatSize(long bytes)
     {
         string[] units = ["B", "KB", "MB", "GB", "TB"];

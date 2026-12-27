@@ -42,7 +42,19 @@ public sealed class Instance
         IsNormal = isNormal;
     }
 
-    bool metaUnread;
+    /// <summary>
+    /// instance.json is there but couldn't be opened (another program has it open), so the name, game version and notes
+    /// here are not the real ones. Don't start, change or copy such an instance; loading it again fixes it.
+    /// </summary>
+    public bool MetaUnread { get; private init; }
+
+    public const string UnreadText = "This instance's details (instance.json) can't be read right now. Another program may have the file open.";
+
+    /// <summary>Throws if the details couldn't be read.</summary>
+    public void RequireMeta()
+    {
+        if (MetaUnread) throw new InvalidOperationException(UnreadText + " Close that program, then try again.");
+    }
 
     public string Name => Meta.Name;
 
@@ -75,13 +87,13 @@ public sealed class Instance
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // In use or not allowed right now: list it anyway, and don't write over details that couldn't be read.
-            return new Instance(folder, new InstanceMeta { Name = Path.GetFileName(folder) }) { metaUnread = true };
+            return new Instance(folder, new InstanceMeta { Name = Path.GetFileName(folder) }) { MetaUnread = true };
         }
     }
 
     public void SaveMeta()
     {
-        if (metaUnread) return;
+        RequireMeta();
         if (IsNormal) return; // nothing is written into the normal data folder
         FileOps.WriteAllTextAtomic(Path.Combine(Folder, MetaFile), JsonSerializer.Serialize(Meta, JsonOpts));
     }

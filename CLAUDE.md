@@ -9,8 +9,14 @@ instances via the client's `--dataPath` argument.
 - `src/App`: WinForms UI. Builds only on Windows (the session can't restore the Windows Desktop targeting pack because
   nuget.org is blocked), so UI compile errors show up in CI (`build.txt` on the results branch).
 - `tests/CoreTests`: plain console test runner, no NuGet (`dotnet run --project tests/CoreTests`), runs in the session.
+- Copying over something the user has (`WorldCopy`, `FileOps.InstallMod`): copy to a temp name in the same folder, then
+  swap by renaming (`FileOps.MoveAll` undoes a half-done swap). The old one ends up as "name (old)" and the UI sends it to
+  the Recycle Bin. Keep new copy code on this pattern.
+- `Instance.MetaUnread`: instance.json was locked, so its details aren't known. Core refuses to start, change or clone it.
 - `src/App/SelfTest.cs`: `VSInstanceLauncher.exe --selftest <file>` drives the real window and dialogs in CI
   (whoami.exe stands in for Vintagestory.exe). It writes PASS/FAIL lines and DONE.
+  Questions get their default answer. `GameInstall.RunningOverride` fakes a running game. Background copies need the
+  `Start` helper there (outside a message loop WinForms has no context to come back to).
 
 ## Game facts this relies on (checked against anegostudios/vsapi `Config/GamePaths.cs`, Dec 2026)
 - `--dataPath` replaces `GamePaths.DataPath`. Mods, Saves, ModConfig, Logs, Cache, Playerdata, Macros and

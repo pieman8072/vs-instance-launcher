@@ -9,7 +9,17 @@
 - **Adding a mod: the old version is only removed once the new one is in place.** Saying yes to "replace" and then no to "overwrite" used to remove the mod altogether.
 - Replacing a folder mod no longer leaves files of the old version behind.
 - The launcher can't be closed in the middle of a copy, which left half an instance on your disk.
-- Instances can be called things like "con" or "aux" (names Windows keeps for itself), and desktop shortcuts work for names with quotes in them.
+- **Overwriting a world can't cost you both worlds.** The copy is finished first, and only then is the old world swapped out and sent to the Recycle Bin. If the disk fills up or the copy fails, the old world is still there. (This needs room for both for a moment.)
+- **Copying worlds while the game is running asks first,** because a world that's open in the game can come out broken. This goes for copying, importing and making a new instance with worlds.
+- **Notes you're typing no longer disappear** when you switch to another window and come back.
+- **"Keep game version" that didn't finish** (disk full, launcher stopped) is cleaned up, and never offered as a kept copy.
+- **A failed copy of a mod leaves the mod you had alone,** and dropping the inner folder of a mod that was unzipped one level too deep works.
+- **A cloned instance also warns when the game was updated** since its worlds were last played. So does a new instance with copied worlds. Clones keep the extra game arguments too.
+- **Play on "Normal game" uses the data folder you picked in Settings.** It used to show that folder but start the game with the usual one.
+- **New instance no longer freezes the window** while it copies mods and worlds. The menu is off until a copy is done.
+- An instance whose details file is in use by another program is shown in red and can't be started until it can be read. It could have started on the wrong game version.
+- A mod with a gigantic modinfo.json can't fill your memory any more, and mod zips are only read again when they change.
+- Instances can be called things like "con" or "aux" (names Windows keeps for itself), and desktop shortcuts work for names with quotes in them or in any language.
 - If the launcher's settings or an instance's details can't be read, the old file is kept as `.unreadable` instead of being replaced. A damaged game settings file gives a clear message.
 
 ## [1.0.1] - 2026-12-10
