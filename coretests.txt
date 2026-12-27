@@ -1,0 +1,129 @@
+PASS scan finds 3 mods
+PASS zip modinfo read with odd casing/comments/trailing comma
+PASS game dependency read
+PASS authors joined
+PASS mod deps exclude game/survival
+PASS missing dependency found
+PASS folder mod id derived from name like the game does
+PASS broken zip reported, not thrown
+PASS list starts with the normal game
+PASS instance data folder created
+PASS mods copied
+PASS mod config copied
+PASS saves not copied when unticked
+PASS modPaths now point at the instance, not VintagestoryData
+PASS login kept
+PASS disabled list kept
+PASS normal game's settings untouched
+PASS other settings preserved on rewrite
+PASS enable/disable saved as modid@version
+PASS duplicate name refused (case-insensitive)
+PASS reserved name refused
+PASS empty name refused
+PASS unsafe characters replaced
+PASS empty instance: Mods folder, no settings
+PASS saves copied when ticked
+PASS clone copies saves and mods
+PASS clone's modPaths point at the clone
+PASS clone skips logs
+PASS rename moves folder
+PASS find by name
+PASS case-only rename works
+PASS starts the game exe from its folder
+PASS passes --dataPath
+PASS normal game in another folder than usual: that folder is passed
+PASS normal game in the usual folder gets no --dataPath
+PASS extra args split with quotes
+PASS copying settings from an instance re-points modPaths
+PASS user's own extra mod folder left alone
+PASS game version read from VintagestoryAPI.dll (1.0.0)
+PASS no warning when the version is unchanged
+PASS warning when the game was updated
+PASS game copy made and instance points at it
+PASS copy has assets, not the uninstaller
+PASS kept game path saved
+PASS kept games listed
+PASS _games folder isn't listed as an instance
+PASS keeping again reuses the copy
+PASS instance starts the kept copy
+PASS save scanned
+PASS world name read across a long overflow chain
+PASS world name with non-English characters, multi-level table list
+PASS world name from a small save
+PASS save without a name gives null
+PASS save without gamedata gives null
+PASS non-database file gives null, no exception
+PASS missing file gives null
+PASS scan shows the in-game name, file name kept separately
+PASS unreadable save falls back to its file name
+PASS table lookup through interior pages
+PASS 1.22.7 > 1.22.0
+PASS pre-release suffix ignored
+PASS missing parts are zero
+PASS unparseable compares equal
+PASS minor version
+PASS duplicate versions detected
+PASS config saved and loaded
+PASS size formatting
+PASS odd modinfo.json doesn't throw: []
+PASS odd modinfo.json doesn't throw: "text"
+PASS odd modinfo.json doesn't throw: 42
+PASS odd modinfo.json doesn't throw: null
+PASS odd modinfo.json doesn't throw: 
+PASS odd modinfo.json doesn't throw: {
+PASS odd modinfo.json doesn't throw: {"name":"\ud800"}
+PASS odd modinfo.json doesn't throw: {"modid":[1],"dependencies":7,"authors":{}}
+PASS clone with the instances folder inside the data folder, logs locked
+PASS copying a folder into itself stops
+PASS names Windows reserves
+PASS an instance can't take the kept games folder
+PASS odd entries in clientsettings.json are skipped
+PASS damaged clientsettings.json gives a clear message
+PASS rename re-points modPaths and drops the old path
+PASS clone of the normal game: serverconfig.json points at the clone, the rest and your own mod folder stay
+PASS clone of an instance: serverconfig.json points at the new clone
+PASS cloning an instance leaves its own serverconfig.json alone
+PASS rename re-points serverconfig.json and drops the old path
+PASS the normal game's serverconfig.json is never changed
+PASS older clone's serverconfig.json put right at the next start
+PASS serverconfig.json that's right already is left alone
+PASS serverconfig.json left alone: { "ModPaths": ["Mods"
+PASS serverconfig.json left alone: 
+PASS serverconfig.json left alone: []
+PASS serverconfig.json left alone: {}
+PASS serverconfig.json left alone: {"ModPaths":null}
+PASS serverconfig.json left alone: {"ModPaths":[1,"Mods"]}
+PASS serverconfig.json left alone: {"A":1,"A":2,"ModPaths":["Mods"]}
+PASS serverconfig.json in use by another program doesn't stop the start
+PASS serverconfig.json is still whole when writing fails
+PASS no serverconfig.json is made when there is none
+PASS unreadable instance.json is kept
+PASS unreadable launcher settings are kept
+PASS shortcut arguments quoted
+PASS failed world copy: the old world is untouched, nothing left behind
+PASS one world that can't be read doesn't stop the others
+PASS overwritten world: the new one with its own side files, none of the old one's
+PASS the old world is handed back for the Recycle Bin
+PASS a missing world doesn't move the old one away
+PASS world copied where there was none
+PASS a swap that fails halfway is undone
+PASS the inner folder of a double-nested mod is moved up, not lost
+PASS failed folder mod copy: the old mod is untouched, nothing left behind
+PASS folder mod replaced, no files of the old version in it
+PASS failed zip copy: the old zip is untouched
+PASS zip mod overwritten
+PASS a game copy that's still being made isn't offered
+PASS a failed game copy is cleaned up and the instance unchanged
+PASS a left-over unfinished game copy isn't offered
+PASS keeping the version of an unfinished copy is refused
+PASS the next try makes a complete copy
+PASS clone warns about a game update and keeps the extra arguments
+PASS new instance warns only when worlds were copied
+PASS instance with a locked instance.json is listed as unreadable
+PASS it isn't started on the default game version
+PASS saving, cloning, renaming or keeping a version is refused, not skipped
+PASS its details are unchanged and readable again
+PASS huge modinfo.json isn't read (3046 KB used)
+PASS unchanged zips aren't read again (0 KB used)
+PASS a changed zip is read again
+128 passed, 0 failed
