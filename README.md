@@ -20,7 +20,7 @@ Each instance is its own Vintage Story data folder. The launcher starts the game
   - Remove mods, or copy them to another instance.
   - Warnings show for wrong game version, missing dependencies, two versions of one mod, and broken zips.
 - **Worlds tab**: shows each world's in-game name (read from inside the save, so renaming a world in game shows up here too) next to its file name. Copy worlds between instances, import them, or delete them. Close the game first; the launcher asks if it's still running.
-- **Clone / Rename / Delete**: Delete sends the instance to the Recycle Bin.
+- **Clone / Rename / Delete**: Clone copies the worlds too, so it asks first if the game is running. Delete sends the instance to the Recycle Bin.
 - **Desktop shortcut**: a shortcut that starts that instance straight away.
 
 ## Updates

@@ -10,7 +10,7 @@
 - Replacing a folder mod no longer leaves files of the old version behind.
 - The launcher can't be closed in the middle of a copy, which left half an instance on your disk.
 - **Overwriting a world can't cost you both worlds.** The copy is finished first, and only then is the old world swapped out and sent to the Recycle Bin. If the disk fills up or the copy fails, the old world is still there. (This needs room for both for a moment.)
-- **Copying worlds while the game is running asks first,** because a world that's open in the game can come out broken. This goes for copying, importing and making a new instance with worlds.
+- **Copying worlds while the game is running asks first,** because a world that's open in the game can come out broken. This goes for copying, importing, cloning and making a new instance with worlds.
 - **Notes you're typing no longer disappear** when you switch to another window and come back.
 - **"Keep game version" that didn't finish** (disk full, launcher stopped) is cleaned up, and never offered as a kept copy.
 - **A failed copy of a mod leaves the mod you had alone,** and dropping the inner folder of a mod that was unzipped one level too deep works.

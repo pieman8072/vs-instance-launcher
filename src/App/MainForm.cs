@@ -458,7 +458,12 @@ sealed class MainForm : Form
         var src = current;
         var name = PromptDialog.Ask(this, "Clone instance", $"Name for the copy of \"{src.Name}\" (mods, worlds and settings are all copied):",
             src.IsNormal ? "My game copy" : src.Name + " copy", n => store.ValidateName(n));
-        if (name == null) return;
+        if (name != null) CloneTo(src, name);
+    }
+
+    public void CloneTo(Instance src, string name)
+    {
+        if (!Ui.ConfirmWorldCopy(this)) return;
         RunBusy($"Copying {src.Name}…", () => store.Clone(src, name), created => ReloadInstances(created.Name));
     }
 

@@ -124,6 +124,16 @@ static class SelfTest
                 WaitForCopy();
                 Check(File.Exists(copied), "world copied to another instance");
 
+                int asked = Ui.QuietLog.Count(l => l.StartsWith("CONFIRM Vintage Story is running"));
+                GameInstall.RunningOverride = true;
+                Start(() => form.CloneTo(store.Normal(), "Cloned"));
+                WaitForCopy();
+                Check(store.Find("Cloned") == null && Ui.QuietLog.Count(l => l.StartsWith("CONFIRM Vintage Story is running")) == asked + 1, "cloning asks first while the game runs");
+                GameInstall.RunningOverride = false;
+                Start(() => form.CloneTo(store.Normal(), "Cloned"));
+                WaitForCopy();
+                Check(form.Current?.Name == "Cloned" && form.SavesList.Items.Count == 1, "clone listed with its world");
+
                 Start(() => form.CreateInstance(new CreateOptions { Name = "Background", Source = store.Normal(), CopyMods = true, CopySaves = true }));
                 Check(form.IsBusy, "a new instance is made in the background, not while the window hangs");
                 WaitForCopy();
