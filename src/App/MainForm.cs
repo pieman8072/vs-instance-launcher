@@ -494,13 +494,13 @@ sealed class MainForm : Form
         if (current == null || current.IsNormal) return;
         var inst = current;
         var size = FileOps.FormatSize(FileOps.DirectorySize(inst.Folder));
-        if (!Ui.Confirm(this, $"Delete \"{inst.Name}\"?\n\nIts mods, worlds and settings ({size}) go to the Recycle Bin, so you can still restore them from there.")) return;
+        if (!Ui.Confirm(this, $"Delete \"{inst.Name}\"?\n\nIts mods, worlds and settings ({size}) go to the Recycle Bin, so you can still restore them from there. If they don't fit in it, Windows asks before erasing them for good.")) return;
         try
         {
             Ui.RecycleDirectory(inst.Folder);
             current = null;
             ReloadInstances();
-            SetStatus($"Deleted {inst.Name} (it's in the Recycle Bin)");
+            SetStatus($"Deleted {inst.Name}");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Ui.Error(this, "Couldn't delete it (is the game still running?):\n\n" + ex.Message); }

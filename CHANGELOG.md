@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.3] - 2026-12-27
+
+### Fixed
+- **Windows asks before erasing something that doesn't fit in the Recycle Bin.** Deleting a very big instance or world could erase it for good without a word, while the launcher said it was in the Recycle Bin. Say no and nothing is deleted. (If you've turned on Windows' own "Display delete confirmation dialog", you'll now see that question here too.)
+- **A cloned instance's `serverconfig.json` uses the clone's own Mods folder.** It still listed the Mods folder of the game or instance it was copied from. The same goes for renamed instances. Clones you already have are put right the next time you start them from the launcher, and extra mod folders you added yourself stay.
+
 ## [1.0.2] - 2026-12-26
 
 ### Fixed

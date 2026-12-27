@@ -272,6 +272,57 @@ try
     var ren2 = store2.Rename(ren, "After");
     Check(ClientSettingsFile.Load(ren2.DataPath)!.ModPaths.SequenceEqual(["Mods", ren2.ModsPath]), "rename re-points modPaths and drops the old path");
 
+    // serverconfig.json has its own mod folder list: clones and renamed instances get their own folder in it too
+    var normalServer = ServerConfigFile.PathFor(normal2);
+    var devMods = Path.Combine(root, "MyDevMods");
+    var serverJson = new JsonObject
+    {
+        ["ServerName"] = "Zoë's <server> & co", ["MaxClients"] = 16, ["Upnp"] = null, ["SpawnRate"] = 1.50m,
+        ["ModPaths"] = new JsonArray("Mods", Path.Combine(normal2, "Mods"), devMods),
+        ["Roles"] = new JsonArray(new JsonObject { ["Code"] = "admin", ["Privileges"] = new JsonArray("build", "ban") }),
+    }.ToJsonString();
+    File.WriteAllText(normalServer, serverJson);
+    List<string> ServerMods(Instance i) => JsonNode.Parse(File.ReadAllText(ServerConfigFile.PathFor(i.DataPath)))!["ModPaths"]!.AsArray().Select(n => (string)n!).ToList();
+    bool RestSame(Instance i)
+    {
+        var was = JsonNode.Parse(serverJson)!.AsObject();
+        var now = JsonNode.Parse(File.ReadAllText(ServerConfigFile.PathFor(i.DataPath)))!.AsObject();
+        was.Remove("ModPaths");
+        now.Remove("ModPaths");
+        return JsonNode.DeepEquals(was, now) && was.Select(p => p.Key).SequenceEqual(now.Select(p => p.Key));
+    }
+    var sc1 = store2.Clone(store2.Normal(), "Server one");
+    Check(ServerMods(sc1).SequenceEqual(["Mods", devMods, sc1.ModsPath]) && RestSame(sc1), "clone of the normal game: serverconfig.json points at the clone, the rest and your own mod folder stay");
+    var sc2 = store2.Clone(sc1, "Server two");
+    Check(ServerMods(sc2).SequenceEqual(["Mods", devMods, sc2.ModsPath]) && RestSame(sc2), "clone of an instance: serverconfig.json points at the new clone");
+    Check(ServerMods(sc1).SequenceEqual(["Mods", devMods, sc1.ModsPath]), "cloning an instance leaves its own serverconfig.json alone");
+    var sc3 = store2.Rename(sc2, "Server three");
+    Check(!FileOps.SamePath(sc3.Folder, sc2.Folder) && ServerMods(sc3).SequenceEqual(["Mods", devMods, sc3.ModsPath]) && RestSame(sc3), "rename re-points serverconfig.json and drops the old path");
+    Check(File.ReadAllText(normalServer) == serverJson, "the normal game's serverconfig.json is never changed");
+
+    // a clone made by an older launcher is put right when it's started; one that's right isn't written again
+    var sc3File = ServerConfigFile.PathFor(sc3.DataPath);
+    File.WriteAllText(sc3File, serverJson);
+    Check(store2.FixSettings(sc3) && ServerMods(sc3).SequenceEqual(["Mods", devMods, sc3.ModsPath]), "older clone's serverconfig.json put right at the next start");
+    var sc3Text = File.ReadAllText(sc3File);
+    Check(!store2.FixSettings(sc3) && File.ReadAllText(sc3File) == sc3Text, "serverconfig.json that's right already is left alone");
+
+    // files the launcher can't use never stop a clone or a start, and stay as they are
+    foreach (var bad in new[] { "{ \"ModPaths\": [\"Mods\"", "", "[]", "{}", "{\"ModPaths\":null}", "{\"ModPaths\":[1,\"Mods\"]}", "{\"A\":1,\"A\":2,\"ModPaths\":[\"Mods\"]}" })
+    {
+        File.WriteAllText(sc3File, bad);
+        Check(!store2.FixSettings(sc3) && File.ReadAllText(sc3File) == bad, "serverconfig.json left alone: " + bad);
+    }
+    File.WriteAllText(sc3File, serverJson);
+    using (new FileStream(sc3File, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        Check(!store2.FixSettings(sc3), "serverconfig.json in use by another program doesn't stop the start");
+    Directory.CreateDirectory(sc3File + ".tmp"); // the new file can't be written
+    Check(!store2.FixSettings(sc3) && File.ReadAllText(sc3File) == serverJson, "serverconfig.json is still whole when writing fails");
+    Directory.Delete(sc3File + ".tmp");
+    File.Delete(sc3File);
+    store2.FixSettings(sc3);
+    Check(!File.Exists(sc3File), "no serverconfig.json is made when there is none");
+
     // unreadable launcher files are kept
     File.WriteAllText(Path.Combine(ren2.Folder, Instance.MetaFile), "{ \"Name\": \"After\", \"GamePath\": \"D:/old game");
     Check(Instance.Load(ren2.Folder)!.Name == "After" && File.ReadAllText(Path.Combine(ren2.Folder, Instance.MetaFile + ".unreadable")).Contains("old game"), "unreadable instance.json is kept");

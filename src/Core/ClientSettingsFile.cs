@@ -86,6 +86,15 @@ public sealed class ClientSettingsFile
     public bool FixModPaths(string dataPath, IEnumerable<string> otherDataPaths)
     {
         var current = ModPaths;
+        var result = RepointedModPaths(current, dataPath, otherDataPaths);
+        if (result.SequenceEqual(current)) return false;
+        SetStringList("modPaths", result);
+        return true;
+    }
+
+    /// <summary>The mod folder list as it should be for this data folder. serverconfig.json has the same kind of list.</summary>
+    internal static List<string> RepointedModPaths(List<string> current, string dataPath, IEnumerable<string> otherDataPaths)
+    {
         var ownMods = System.IO.Path.Combine(dataPath, "Mods");
         var otherMods = otherDataPaths
             .Where(p => !string.IsNullOrWhiteSpace(p) && !FileOps.SamePath(p, dataPath))
@@ -106,10 +115,7 @@ public sealed class ClientSettingsFile
             result.Insert(0, "Mods");
         if (!result.Any(e => System.IO.Path.IsPathRooted(e) && FileOps.SamePath(e, ownMods)))
             result.Add(ownMods);
-
-        if (result.SequenceEqual(current)) return false;
-        SetStringList("modPaths", result);
-        return true;
+        return result;
     }
 
     static bool LooksLikeForeignDataMods(string entry, string dataPath)

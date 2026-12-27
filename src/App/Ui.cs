@@ -49,11 +49,17 @@ static class Ui
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch (Exception) { }
     }
 
+    /// <summary>
+    /// Windows' own questions stay on, because it erases what doesn't fit in the Recycle Bin for good and only asks
+    /// first with these. The self-test has nobody to answer them.
+    /// </summary>
+    public static UIOption RecycleDialogs => Quiet ? UIOption.OnlyErrorDialogs : UIOption.AllDialogs;
+
     public static void RecycleDirectory(string path) =>
-        FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
+        FileSystem.DeleteDirectory(path, RecycleDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
 
     public static void RecycleFile(string path) =>
-        FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
+        FileSystem.DeleteFile(path, RecycleDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
 
     public static void Recycle(string path)
     {

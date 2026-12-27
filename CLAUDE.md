@@ -12,6 +12,8 @@ instances via the client's `--dataPath` argument.
 - Copying over something the user has (`WorldCopy`, `FileOps.InstallMod`): copy to a temp name in the same folder, then
   swap by renaming (`FileOps.MoveAll` undoes a half-done swap). The old one ends up as "name (old)" and the UI sends it to
   the Recycle Bin. Keep new copy code on this pattern.
+- Delete with `Ui.Recycle*` only. Windows' own questions stay on (`Ui.RecycleDialogs`), because it erases what doesn't fit in
+  the Recycle Bin for good. "No" throws `OperationCanceledException`. In the self-test they're off: nobody can answer.
 - `Instance.MetaUnread`: instance.json was locked, so its details aren't known. Core refuses to start, change or clone it.
 - `src/App/SelfTest.cs`: `VSInstanceLauncher.exe --selftest <file>` drives the real window and dialogs in CI
   (whoami.exe stands in for Vintagestory.exe). It writes PASS/FAIL lines and DONE.
@@ -25,6 +27,8 @@ instances via the client's `--dataPath` argument.
   **absolute** `...\VintagestoryData\Mods`, so a copied settings file must be re-pointed
   (`ClientSettingsFile.FixModPaths`, run on create, clone, rename and every launch). Relative `Mods` = game install
   (vanilla mods): always kept. A user's own extra mod folders are kept.
+- `serverconfig.json` → `ModPaths` is the same kind of list and gets the same treatment (`ServerConfigFile`). Not checked
+  whether single player uses it. A file that can't be read or written is left alone and never stops a clone or a start.
 - Disabled mods: `stringListSettings.disabledMods`, entries `modid@version`. The game rewrites clientsettings.json when it
   closes, so toggling while the game runs gets undone (the UI warns about this).
 - Game version: ProductVersion of `VintagestoryAPI.dll`.

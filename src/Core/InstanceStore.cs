@@ -187,12 +187,13 @@ public sealed class InstanceStore
         return moved;
     }
 
-    /// <summary>Point clientsettings.json's mod folders at this instance. Returns true if the file changed.</summary>
+    /// <summary>Point the mod folders in clientsettings.json and serverconfig.json at this instance. Returns true if a file changed.</summary>
     public bool FixSettings(Instance inst, string? oldDataPath = null)
     {
+        var others = AllDataPaths().Append(Config.NormalDataPath).Append(oldDataPath ?? "").ToList();
+        var changed = ServerConfigFile.FixModPaths(inst.DataPath, others);
         var cs = ClientSettingsFile.Load(inst.DataPath);
-        if (cs == null) return false;
-        if (!cs.FixModPaths(inst.DataPath, AllDataPaths().Append(Config.NormalDataPath).Append(oldDataPath ?? ""))) return false;
+        if (cs == null || !cs.FixModPaths(inst.DataPath, others)) return changed;
         cs.Save();
         return true;
     }

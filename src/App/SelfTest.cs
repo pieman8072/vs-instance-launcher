@@ -189,6 +189,13 @@ static class SelfTest
             var lnk = Ui.CreateShortcut(store, foreign, root);
             Check(File.Exists(lnk) && lnk.Contains("世界") && ShellLink.ReadArguments(lnk) == "--launch \"世界 \\\"6\\\"\"", "shortcut for a name in another language, with quotes");
 
+            var quietDialogs = Ui.RecycleDialogs;
+            Ui.Quiet = false;
+            var playerDialogs = Ui.RecycleDialogs;
+            Ui.Quiet = true;
+            Check(playerDialogs == Microsoft.VisualBasic.FileIO.UIOption.AllDialogs && quietDialogs == Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                "Windows may ask before erasing what doesn't fit in the Recycle Bin (but not in this test)");
+
             var tmp = Path.Combine(root, "recycle-me.txt");
             File.WriteAllText(tmp, "x");
             try { Ui.Recycle(tmp); Check(!File.Exists(tmp), "send to Recycle Bin"); }
